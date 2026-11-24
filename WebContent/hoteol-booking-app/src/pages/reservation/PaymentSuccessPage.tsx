@@ -22,12 +22,7 @@ export function PaymentSuccessPage() {
         const orderId = searchParams.get('orderId');
         const amount = searchParams.get('amount');
 
-        // 2. 우리가 결제 요청 시 붙여서 보냈던 객실 예약 데이터
-        const roomId = searchParams.get('roomId');
-        const checkIn = searchParams.get('checkIn');
-        const checkOut = searchParams.get('checkOut');
-
-        if (!paymentKey || !roomId || !amount) {
+        if (!paymentKey || !orderId || !amount) {
             setStatus('error');
             setErrorMessage('잘못된 접근입니다. 결제 정보가 누락되었습니다.');
             return;
@@ -37,17 +32,13 @@ export function PaymentSuccessPage() {
             try {
                 const token = localStorage.getItem('accessToken');
 
-                // 새로운 PaymentConfirmRequest DTO 규격에 맞춤
+                // 객실/날짜는 prepare 단계에서 서버에 저장된 주문(orderId)으로 조회하므로 보내지 않는다.
                 const requestBody = {
                     paymentKey: paymentKey,
                     orderId: orderId,
                     amount: Number(amount),
-                    roomId: Number(roomId),
-                    checkInDate: checkIn,
-                    checkOutDate: checkOut,
                 };
 
-                // 💡 임시 예약 API 대신 새로 만든 진짜 결제 검증 API로 전송!
                 await axios.post('/api/v1/payments/confirm', requestBody, {
                     headers: { Authorization: `Bearer ${token}` }
                 });

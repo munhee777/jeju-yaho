@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -20,6 +22,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity // @PreAuthorize 활성화
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -64,8 +67,8 @@ public class SecurityConfig {
                         // 로그인 / 회원가입
                         .requestMatchers("/api/v1/auth/**").permitAll()
 
-                        // 숙소 조회
-                        .requestMatchers("/api/v1/accommodations/**").permitAll()
+                        // 숙소 조회 (GET만 허용, 등록/수정/삭제는 인증 + @PreAuthorize로 보호)
+                        .requestMatchers(HttpMethod.GET, "/api/v1/accommodations/**").permitAll()
 
                         // 숙소 조회 API
                         .requestMatchers("/api/v1/stays/**").permitAll()

@@ -16,8 +16,13 @@ import org.example.hotelbooking.domain.room.repository.RoomRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -30,46 +35,96 @@ public class ReservationService {
     private final ReviewRepository reviewRepository;
     private final MailService mailService;
 
+    // 결제 대기(PENDING) 상태로 재고를 잡아두는 시간
+    private static final Duration PENDING_HOLD = Duration.ofMinutes(15);
+
+    // 💡 결제 금액은 클라이언트 값을 믿지 않고 서버에서 객실 1박 가격 × 숙박 일수로 계산
+    @Transactional(readOnly = true)
+    public int calculateTotalPrice(Long roomId, LocalDate checkIn, LocalDate checkOut) {
+        if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)) {
+            throw new IllegalArgumentException("체크아웃 날짜는 체크인 날짜 이후여야 합니다.");
+        }
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 객실입니다."));
+        long days = ChronoUnit.DAYS.between(checkIn, checkOut);
+        return Math.toIntExact(room.getPricePerNight() * days);
+    }
+
+    // 결제 승인 단계에서 검증에 필요한 주문 정보 (트랜잭션 밖에서도 안전하게 쓰도록 값만 복사)
+    public record OrderSnapshot(Long reservationId, Long roomId, Long memberId,
+                                String status, Integer totalPrice, LocalDateTime expiresAt) {}
+
+    // 💡 1단계: 결제 전에 재고를 먼저 선점하고 PENDING 예약을 만든다. (메일은 확정 시점에 발송)
     @Transactional
-    public void createReservation(Long memberId, Long roomId, LocalDate checkIn, LocalDate checkOut, Integer totalPrice) {
-        // 1. 체크인 ~ 체크아웃 전날(-1일)까지의 재고 조회
+    public ReservationDto.PrepareResponse reservePending(Long memberId, Long roomId, LocalDate checkIn, LocalDate checkOut) {
+        int totalPrice = calculateTotalPrice(roomId, checkIn, checkOut);
+
+        // 체크인 ~ 체크아웃 전날(-1일)까지의 재고 조회
         List<RoomInventory> inventories = roomInventoryRepository
                 .findInventoriesForReservation(roomId, checkIn, checkOut.minusDays(1));
 
-        // 2. 요청한 숙박 일수와 DB에 세팅된 재고 일수가 일치하는지 검증
-        long days = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
+        // 요청한 숙박 일수와 DB에 세팅된 재고 일수가 일치하는지 검증
+        long days = ChronoUnit.DAYS.between(checkIn, checkOut);
         if (inventories.size() != days) {
             throw new IllegalArgumentException("예약할 수 없는 날짜가 포함되어 있습니다.");
         }
 
-        // 3. 재고 차감 (Dirty Checking으로 자동 UPDATE 쿼리 발생)
+        // 재고 차감 (Dirty Checking으로 자동 UPDATE 쿼리 발생)
         for (RoomInventory inventory : inventories) {
             inventory.decreaseCount(1);
         }
 
-        // 4. 예약 정보 저장
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다."));
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 객실입니다."));
 
-        Reservation reservation = Reservation.builder()
+        // 토스 orderId 규칙: 6~64자의 영문 대소문자, 숫자, -, _
+        String orderId = "ORDER_" + UUID.randomUUID().toString().replace("-", "");
+
+        reservationRepository.save(Reservation.builder()
                 .member(member)
                 .room(room)
                 .checkInDate(checkIn)
                 .checkOutDate(checkOut)
                 .totalPrice(totalPrice)
-                .status("COMPLETED")
-                .build();
+                .status(Reservation.PENDING)
+                .orderId(orderId)
+                .expiresAt(LocalDateTime.now().plus(PENDING_HOLD))
+                .build());
 
-        Reservation savedReservation = reservationRepository.save(reservation);
+        return new ReservationDto.PrepareResponse(orderId, totalPrice);
+    }
 
-        // 💡 5. 예약 확정 안내 이메일 비동기 발송
+    // 결제 승인 검증용: 주문번호로 예약 정보 조회
+    @Transactional(readOnly = true)
+    public Optional<OrderSnapshot> findOrder(String orderId) {
+        return reservationRepository.findByOrderId(orderId)
+                .map(r -> new OrderSnapshot(
+                        r.getReservationId(),
+                        r.getRoom().getRoomId(),
+                        r.getMember().getMemberId(),
+                        r.getStatus(),
+                        r.getTotalPrice(),
+                        r.getExpiresAt()));
+    }
+
+    // 💡 2단계: 토스 결제 승인이 끝난 PENDING 예약을 확정하고 안내 메일을 보낸다.
+    @Transactional
+    public void confirmPending(String orderId) {
+        Reservation reservation = reservationRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
+
+        // PENDING이 아니면(스케줄러가 이미 해제 등) IllegalStateException
+        reservation.confirm();
+
+        Member member = reservation.getMember();
+        Room room = reservation.getRoom();
         Accommodation accom = room.getAccommodation();
         mailService.sendReservationConfirmation(
                 member.getEmail(),
                 member.getName(),
-                savedReservation.getReservationId(),
+                reservation.getReservationId(),
                 accom.getContentId(),
                 accom.getTitle(),
                 accom.getAddr(),
@@ -77,11 +132,26 @@ public class ReservationService {
                 accom.getCheckinTime(),
                 accom.getCheckoutTime(),
                 room.getRoomTitle(),
-                checkIn,
-                checkOut,
-                totalPrice
+                reservation.getCheckInDate(),
+                reservation.getCheckOutDate(),
+                reservation.getTotalPrice()
         );
     }
+
+    // 💡 결제 시간 초과 / 결제 거절된 PENDING 예약의 선점을 풀고 재고를 되돌린다.
+    @Transactional
+    public void releasePending(Long reservationId) {
+        Reservation reservation = reservationRepository.findById(reservationId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약입니다."));
+
+        // 락 대기 중에 결제가 확정됐거나 이미 해제된 경우: 건드리지 않는다.
+        if (!Reservation.PENDING.equals(reservation.getStatus())) {
+            return;
+        }
+        reservation.expire();
+        restoreInventory(reservation);
+    }
+
     // 기존 createReservation 아래에 추가
     @Transactional
     public void cancelReservation(Long reservationId, Long requesterMemberId) {
@@ -105,6 +175,10 @@ public class ReservationService {
         reservation.cancel();
 
         // 4. 재고 복구
+        restoreInventory(reservation);
+    }
+
+    private void restoreInventory(Reservation reservation) {
         List<RoomInventory> inventories = roomInventoryRepository.findInventoriesForReservation(
                 reservation.getRoom().getRoomId(),
                 reservation.getCheckInDate(),

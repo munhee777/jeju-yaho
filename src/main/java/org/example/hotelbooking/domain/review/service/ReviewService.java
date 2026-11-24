@@ -44,8 +44,9 @@ public class ReviewService {
             throw new IllegalArgumentException("본인이 예약한 내역에만 리뷰를 작성할 수 있습니다.");
         }
 
-        if ("CANCELED".equals(reservation.getStatus())) {
-            throw new IllegalArgumentException("취소된 예약에는 리뷰를 작성할 수 없습니다.");
+        // 결제가 확정(COMPLETED)된 예약만 리뷰 가능 (취소/결제 대기/만료 예약 제외)
+        if (!Reservation.COMPLETED.equals(reservation.getStatus())) {
+            throw new IllegalArgumentException("결제가 완료된 예약에만 리뷰를 작성할 수 있습니다.");
         }
 
         if (reviewRepository.existsByReservation_ReservationId(reservation.getReservationId())) {

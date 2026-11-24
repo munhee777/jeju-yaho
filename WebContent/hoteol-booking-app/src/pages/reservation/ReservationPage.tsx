@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import { Calendar, MapPin, User, ShieldCheck } from 'lucide-react';
 import { loadPaymentWidget } from '@tosspayments/payment-widget-sdk';
 import { money } from '../../data/stays.ts';
@@ -130,16 +131,29 @@ export function ReservationPage() {
 
         const paymentWidget = paymentWidgetRef.current;
         try {
+            // 1. 결제창을 열기 전에 서버가 재고를 선점하고 주문번호/금액을 발급한다.
+            const token = localStorage.getItem('accessToken');
+            const { data: order } = await axios.post<{ orderId: string; amount: number }>(
+                '/api/v1/payments/prepare',
+                { roomId: roomState.roomId, checkInDate, checkOutDate },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+
+            // 2. 서버가 발급한 orderId로 결제창 호출 (금액 검증은 승인 단계에서 서버가 다시 수행)
             await paymentWidget?.requestPayment({
-                orderId: `ORDER_${new Date().getTime()}`,
+                orderId: order.orderId,
                 orderName: `${roomState.stayTitle} - ${roomState.roomTitle}`,
                 customerName: guestName,
                 customerEmail: 'customer@example.com',
-                successUrl: `${window.location.origin}/payment/success?roomId=${roomState.roomId}&checkIn=${checkInDate}&checkOut=${checkOutDate}`,
+                successUrl: `${window.location.origin}/payment/success`,
                 failUrl: `${window.location.origin}/payment/fail`,
             });
-        } catch (err) {
+        } catch (err: any) {
             console.error('결제 실패:', err);
+            // 재고 없음 등 서버가 내려준 사유가 있으면 안내
+            if (typeof err?.response?.data === 'string') {
+                alert(err.response.data);
+            }
         }
     };
 

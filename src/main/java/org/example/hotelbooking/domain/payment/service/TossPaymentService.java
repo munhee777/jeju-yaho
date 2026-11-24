@@ -47,7 +47,11 @@ public class TossPaymentService {
         } catch (HttpStatusCodeException e) {
             // 💡 추가된 부분: 토스 서버가 거절한 "진짜 이유(JSON)"를 콘솔에 출력합니다!
             log.error("❌ 토스 결제 승인 거절됨: {}", e.getResponseBodyAsString());
-            throw new RuntimeException("결제 승인 거절: " + e.getResponseBodyAsString());
+            // 4xx = 결제가 일어나지 않았음이 확실한 거절 / 5xx = 승인 여부 불확실
+            if (e.getStatusCode().is4xxClientError()) {
+                throw new PaymentRejectedException("결제 승인 거절: " + e.getResponseBodyAsString());
+            }
+            throw new RuntimeException("토스 서버 오류: " + e.getResponseBodyAsString());
 
         } catch (Exception e) {
             log.error("❌ 토스 결제 승인 실패 (통신 오류): {}", e.getMessage());

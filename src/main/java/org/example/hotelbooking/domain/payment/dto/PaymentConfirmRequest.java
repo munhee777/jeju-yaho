@@ -2,17 +2,12 @@ package org.example.hotelbooking.domain.payment.dto;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import java.time.LocalDate;
 
+// 객실·날짜·금액 정보는 prepare 단계에서 서버에 저장된 주문(orderId) 기준으로 조회한다.
 @Getter
 @NoArgsConstructor
 public class PaymentConfirmRequest {
     private String paymentKey;
     private String orderId;
     private Integer amount;
-
-    // 예약에 필요한 부가 정보
-    private Long roomId;
-    private LocalDate checkInDate;
-    private LocalDate checkOutDate;
 }

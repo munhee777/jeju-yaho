@@ -2,8 +2,6 @@ package org.example.hotelbooking.domain.reservation.dto;
 
 import lombok.Builder;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.example.hotelbooking.domain.accommodation.entity.Accommodation;
 import org.example.hotelbooking.domain.member.entity.Member;
 import org.example.hotelbooking.domain.reservation.entity.Reservation;
@@ -14,31 +12,9 @@ import java.time.LocalDateTime;
 
 public class ReservationDto {
 
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    public static class Request {
-        private Long roomId;
-        private LocalDate checkInDate;
-        private LocalDate checkOutDate;
-        private Integer totalPrice;
-    }
+    // 결제창을 열기 전에 서버가 발급하는 주문 정보 (금액은 서버 계산값)
+    public record PrepareResponse(String orderId, Integer amount) {}
 
-    @Getter
-    public static class Response {
-        private String message;
-        private Long roomId;
-        private String status;
-
-        @Builder
-        public Response(String message, Long roomId, String status) {
-            this.message = message;
-            this.roomId = roomId;
-            this.status = status;
-        }
-    }
-
-    // 💡 내 예약 내역 조회 응답 DTO
     @Getter
     @Builder
     public static class MyReservationResponse {

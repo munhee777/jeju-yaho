@@ -1,64 +1,58 @@
 package org.example.hotelbooking.domain.payment.controller;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.example.hotelbooking.domain.member.entity.Member;
-import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.payment.dto.PaymentConfirmRequest;
+import org.example.hotelbooking.domain.payment.dto.PaymentPrepareRequest;
+import org.example.hotelbooking.domain.payment.service.PaymentService;
 import org.example.hotelbooking.domain.payment.service.TossPaymentService;
-import org.example.hotelbooking.domain.reservation.facade.ReservationLockFacade;
-import org.springframework.http.HttpStatus;
+import org.example.hotelbooking.domain.reservation.dto.ReservationDto;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.Map;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/v1/payments")
 @RequiredArgsConstructor
 public class PaymentController {
 
     private final TossPaymentService tossPaymentService;
-    private final ReservationLockFacade reservationLockFacade;
-    private final MemberRepository memberRepository;
+    private final PaymentService paymentService;
 
     @GetMapping("/client-key")
     public ResponseEntity<Map<String, String>> getClientKey() {
         return ResponseEntity.ok(Map.of("clientKey", tossPaymentService.getTossClientKey()));
     }
 
+    // 결제창을 열기 전에 호출: 재고 선점 + 서버가 발급한 orderId / 결제 금액 반환
+    @PostMapping("/prepare")
+    public ResponseEntity<?> prepare(
+            @RequestBody PaymentPrepareRequest request,
+            @AuthenticationPrincipal String email
+    ) {
+        try {
+            ReservationDto.PrepareResponse response = paymentService.prepare(email, request);
+            return ResponseEntity.ok(response);
+        } catch (IllegalArgumentException e) {
+            // 재고 없음, 잘못된 날짜 등
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    // 토스 successUrl 도착 후 호출: 주문 검증 → 토스 승인 → 예약 확정
     @PostMapping("/confirm")
     public ResponseEntity<String> confirmPayment(
             @RequestBody PaymentConfirmRequest request,
             @AuthenticationPrincipal String email
     ) {
-        Member member = memberRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
-
-        // 1. 토스페이먼츠 서버로 결제 승인(Confirm) 요청 (돈이 빠져나감)
-        tossPaymentService.confirmPayment(request.getPaymentKey(), request.getOrderId(), request.getAmount());
-
-        // 2. 결제가 승인되었으니, 우리 DB에 락을 걸고 객실 예약을 시도합니다.
         try {
-            reservationLockFacade.reserveRoomWithLock(
-                    member.getMemberId(),
-                    request.getRoomId(),
-                    request.getCheckInDate(),
-                    request.getCheckOutDate(),
-                    request.getAmount()
-            );
+            paymentService.confirm(email, request);
             return ResponseEntity.ok("결제 및 예약이 성공적으로 완료되었습니다.");
-
-        } catch (Exception e) {
-            // 🚨 3. 치명적 예외: 돈은 나갔는데, 그 찰나의 순간에 방이 매진되어 DB 에러가 터졌다면?
-            log.error("예약 DB 저장 실패! 유저의 돈을 즉시 환불합니다. 사유: {}", e.getMessage());
-
-            // 보상 트랜잭션: 토스 서버로 즉시 결제 취소 API를 쏴서 전액 환불 조치
-            tossPaymentService.cancelPayment(request.getPaymentKey(), "객실 매진으로 인한 자동 환불");
-
-            return ResponseEntity.status(HttpStatus.CONFLICT)
-                    .body("결제가 진행되었으나 찰나의 순간에 객실이 매진되었습니다. 안전하게 전액 환불되었습니다.");
+        } catch (ResponseStatusException e) {
+            // 프론트가 response.data를 그대로 문자열로 화면에 표시하므로 메시지만 내려준다
+            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
         }
     }
 }

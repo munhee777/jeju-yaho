@@ -13,6 +13,12 @@ import java.time.LocalDateTime;
 @Table(name = "RESERVATION")
 public class Reservation {
 
+    // 결제 전 재고만 선점한 상태 / 결제 승인 완료 / 취소 / 결제 시간 초과로 자동 해제
+    public static final String PENDING = "PENDING";
+    public static final String COMPLETED = "COMPLETED";
+    public static final String CANCELED = "CANCELED";
+    public static final String EXPIRED = "EXPIRED";
+
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "RESERVATION_ID")
     private Long reservationId;
@@ -37,29 +43,58 @@ public class Reservation {
     @Column(length = 20)
     private String status;
 
+    // 토스 결제 주문번호 (서버가 발급, 결제 승인 시 이 값으로 예약을 찾아 금액을 대조)
+    @Column(name = "ORDER_ID", unique = true, length = 64)
+    private String orderId;
+
+    // PENDING 상태의 선점 만료 시각 (이 시각이 지나면 스케줄러가 재고를 반환)
+    @Column(name = "EXPIRES_AT")
+    private LocalDateTime expiresAt;
+
     @Column(name = "CREATED_AT", updatable = false)
     private LocalDateTime createdAt;
 
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
-        if (this.status == null) this.status = "COMPLETED";
+        if (this.status == null) this.status = COMPLETED;
     }
     // 빌더 추가
     @Builder
-    public Reservation(Member member, Room room, LocalDate checkInDate, LocalDate checkOutDate, Integer totalPrice, String status) {
+    public Reservation(Member member, Room room, LocalDate checkInDate, LocalDate checkOutDate, Integer totalPrice, String status,
+                       String orderId, LocalDateTime expiresAt) {
         this.member = member;
         this.room = room;
         this.checkInDate = checkInDate;
         this.checkOutDate = checkOutDate;
         this.totalPrice = totalPrice;
         this.status = status;
+        this.orderId = orderId;
+        this.expiresAt = expiresAt;
     }
+
+    // 결제 승인 완료 → 예약 확정 (PENDING 상태에서만 가능)
+    public void confirm() {
+        if (!PENDING.equals(this.status)) {
+            throw new IllegalStateException("결제 대기 중인 예약만 확정할 수 있습니다. status=" + this.status);
+        }
+        this.status = COMPLETED;
+        this.expiresAt = null;
+    }
+
+    // 결제 시간 초과 / 결제 거절로 선점 해제 (PENDING 상태에서만 가능)
+    public void expire() {
+        if (!PENDING.equals(this.status)) {
+            throw new IllegalStateException("결제 대기 중인 예약만 해제할 수 있습니다. status=" + this.status);
+        }
+        this.status = EXPIRED;
+    }
+
     // 💡 예약 취소 로직
     public void cancel() {
-        if ("CANCELED".equals(this.status)) {
+        if (CANCELED.equals(this.status)) {
             throw new IllegalStateException("이미 취소된 예약입니다.");
         }
-        this.status = "CANCELED";
+        this.status = CANCELED;
     }
 }

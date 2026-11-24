@@ -43,8 +43,8 @@ public class ReservationConcurrencyTest {
             executorService.submit(() -> {
                 try {
                     // 아까 Postman으로 날렸던 그 데이터 그대로 요청
-                    reservationLockFacade.reserveRoomWithLock(
-                            1L, 1045L, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 2), 150000
+                    reservationLockFacade.reservePendingWithLock(
+                            1L, 1045L, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 2)
                     );
                     successCount.incrementAndGet(); // 성공 시 +1
                 } catch (Exception e) {
