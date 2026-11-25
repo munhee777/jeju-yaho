@@ -3,6 +3,7 @@ package org.example.hotelbooking.config;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
@@ -20,13 +21,18 @@ import java.time.Duration;
 @EnableCaching // 💡 스프링 캐싱 기능을 활성화합니다.
 public class RedissonConfig {
 
-    private static final String REDIS_URL = "redis://127.0.0.1:6379";
+    // Redisson도 spring.data.redis.* 설정을 따르도록 해서 캐시와 같은 Redis를 사용 (기본값 127.0.0.1:6379)
+    @Value("${spring.data.redis.host:127.0.0.1}")
+    private String redisHost;
+
+    @Value("${spring.data.redis.port:6379}")
+    private int redisPort;
 
     // Redisson 빈 (동시성 제어 / 분산 락 용도)
     @Bean
     public RedissonClient redissonClient() {
         Config config = new Config();
-        config.useSingleServer().setAddress(REDIS_URL);
+        config.useSingleServer().setAddress("redis://" + redisHost + ":" + redisPort);
         return Redisson.create(config);
     }
 
