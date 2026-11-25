@@ -22,6 +22,8 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -45,8 +47,14 @@ public class KakaoAuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final StringRedisTemplate redisTemplate;
 
+    private static final String DEFAULT_NICKNAME = "카카오 사용자";
+    private static final int NAME_MAX_BYTES = 50; // MEMBER.NAME VARCHAR2(50 BYTE)
+
+    // needsNickname: 처음 가입했거나 아직 기본 이름인 회원 → 프론트에서 닉네임 설정 화면으로 안내
+    public record LoginResult(AuthDto.TokenResponse tokens, boolean needsNickname) {}
+
     @Transactional
-    public AuthDto.TokenResponse kakaoLogin(String code) {
+    public LoginResult kakaoLogin(String code) {
         // 1. 카카오 서버로 인가 코드를 보내서 '액세스 토큰'을 받아옵니다.
         String accessToken = getAccessToken(code);
 
@@ -59,7 +67,8 @@ public class KakaoAuthService {
         String dummyEmail = "kakao_" + kakaoId + "@hotel.com";
 
         // 4. DB에 이미 있는 유저인지 확인하고, 없으면 자동 회원가입 시킵니다.
-        Member member = memberRepository.findByEmail(dummyEmail).orElseGet(() -> {
+        Optional<Member> existing = memberRepository.findByEmail(dummyEmail);
+        Member member = existing.orElseGet(() -> {
             Role userRole = roleRepository.findByRoleName("ROLE_USER")
                     .orElseThrow(() -> new IllegalArgumentException("기본 권한이 없습니다."));
 
@@ -79,7 +88,8 @@ public class KakaoAuthService {
         String newRefreshToken = jwtTokenProvider.createRefreshToken(member.getEmail());
         redisTemplate.opsForValue().set("RT:" + member.getEmail(), newRefreshToken, 7, TimeUnit.DAYS);
 
-        return new AuthDto.TokenResponse(newAccessToken, newRefreshToken);
+        boolean needsNickname = existing.isEmpty() || DEFAULT_NICKNAME.equals(member.getName());
+        return new LoginResult(new AuthDto.TokenResponse(newAccessToken, newRefreshToken), needsNickname);
     }
 
     // 닉네임은 동의항목 설정/사용자 동의 여부에 따라 응답에서 빠질 수 있다.
@@ -89,7 +99,15 @@ public class KakaoAuthService {
         if (nickname.isBlank()) {
             nickname = userInfo.path("properties").path("nickname").asText("");
         }
-        return nickname.isBlank() ? "카카오 사용자" : nickname;
+        return nickname.isBlank() ? DEFAULT_NICKNAME : fitToColumn(nickname);
+    }
+
+    // 이름 컬럼 크기(바이트)를 넘는 긴 닉네임은 글자 단위로 잘라 가입 오류를 막는다
+    private static String fitToColumn(String name) {
+        while (name.getBytes(StandardCharsets.UTF_8).length > NAME_MAX_BYTES) {
+            name = name.substring(0, name.offsetByCodePoints(name.length(), -1));
+        }
+        return name;
     }
 
     // --- 카카오 API 통신 메서드 ---

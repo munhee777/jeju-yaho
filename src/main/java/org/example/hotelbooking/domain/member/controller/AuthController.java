@@ -55,7 +55,8 @@ public class AuthController {
     // 💡 수정한 부분: 하드코딩 대신 appDomain을 사용하여 동적으로 리다이렉트!
     @GetMapping("/kakao/callback")
     public ResponseEntity<Void> kakaoCallback(@RequestParam String code) {
-        AuthDto.TokenResponse tokens = kakaoAuthService.kakaoLogin(code);
+        KakaoAuthService.LoginResult result = kakaoAuthService.kakaoLogin(code);
+        AuthDto.TokenResponse tokens = result.tokens();
 
         // 1. Refresh Token을 HttpOnly 쿠키로 생성
         ResponseCookie cookie = ResponseCookie.from("refreshToken", tokens.getRefreshToken())
@@ -70,7 +71,8 @@ public class AuthController {
         // 2. 응답 헤더에 쿠키 세팅
         headers.add(HttpHeaders.SET_COOKIE, cookie.toString());
         // 3. 리다이렉트 URL에는 accessToken만 깔끔하게 넘김 (refreshToken 제거)
-        headers.setLocation(URI.create(appDomain + "/oauth/callback?token=" + tokens.getToken()));
+        String nicknameParam = result.needsNickname() ? "&setNickname=true" : "";
+        headers.setLocation(URI.create(appDomain + "/oauth/callback?token=" + tokens.getToken() + nicknameParam));
 
         return new ResponseEntity<>(headers, HttpStatus.FOUND);
     }

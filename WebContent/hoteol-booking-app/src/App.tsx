@@ -10,6 +10,7 @@ import { SignupPage } from "./pages/auth/SignupPage";
 import { FindPasswordPage } from "./pages/auth/FindPasswordPage";
 import { ProfileEditPage } from "./pages/auth/ProfileEditPage";
 import { KakaoCallback } from "./pages/auth/KakaoCallback";
+import { NicknameSetupPage } from './pages/auth/NicknameSetupPage';
 
 // 3. 숙소 (stay)
 import { StayDetailPage } from "./pages/stay/StayDetailPage";
@@ -53,6 +54,7 @@ function App() {
                 <Route path="/find-password" element={<FindPasswordPage />} />
                 <Route path="/profile" element={<ProfileEditPage />} />
                 <Route path="/oauth/callback" element={<KakaoCallback />} />
+                <Route path="/nickname" element={<NicknameSetupPage />} />
 
                 {/* 숙소 */}
                 <Route path="/stays/:contentId" element={<StayDetailPage />} />

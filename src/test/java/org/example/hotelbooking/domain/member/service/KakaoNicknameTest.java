@@ -23,4 +23,20 @@ class KakaoNicknameTest {
 
         assertThat(actual).isEqualTo(expected);
     }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("이름 컬럼(50바이트)보다 긴 닉네임은 글자가 깨지지 않게 자른다")
+    void longNicknameIsTrimmed() throws Exception {
+        String korean = "가".repeat(20);                 // 60바이트
+        String emoji = "\uD83C\uDF4A".repeat(20);       // 80바이트 (4바이트 문자)
+
+        assertThat(resolve(korean)).isEqualTo("가".repeat(16));
+        assertThat(resolve(emoji)).isEqualTo("\uD83C\uDF4A".repeat(12));
+    }
+
+    private String resolve(String nickname) throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        return KakaoAuthService.resolveNickname(
+                mapper.readTree(mapper.writeValueAsString(java.util.Map.of("properties", java.util.Map.of("nickname", nickname)))));
+    }
 }
