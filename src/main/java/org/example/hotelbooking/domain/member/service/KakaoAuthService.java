@@ -32,6 +32,10 @@ public class KakaoAuthService {
     @Value("${kakao.client.id}")
     private String clientId;
 
+    // 카카오 콘솔에서 클라이언트 시크릿을 '사용함'으로 둔 경우에만 설정 (미설정이면 보내지 않음)
+    @Value("${kakao.client.secret:}")
+    private String clientSecret;
+
     @Value("${kakao.redirect.uri}")
     private String redirectUri;
 
@@ -49,7 +53,7 @@ public class KakaoAuthService {
         // 2. 받아온 액세스 토큰으로 카카오 유저 정보(고유번호, 닉네임)를 가져옵니다.
         JsonNode userInfo = getUserInfo(accessToken);
         String kakaoId = userInfo.get("id").asText();
-        String nickname = userInfo.get("properties").get("nickname").asText();
+        String nickname = resolveNickname(userInfo);
 
         // 3. 이메일을 못 받으므로, 카카오 고유번호를 이용해 가짜 이메일을 생성합니다.
         String dummyEmail = "kakao_" + kakaoId + "@hotel.com";
@@ -78,6 +82,16 @@ public class KakaoAuthService {
         return new AuthDto.TokenResponse(newAccessToken, newRefreshToken);
     }
 
+    // 닉네임은 동의항목 설정/사용자 동의 여부에 따라 응답에서 빠질 수 있다.
+    // kakao_account.profile.nickname(현재 권장 위치) → properties.nickname(이전 위치) → 기본 이름 순으로 사용
+    static String resolveNickname(JsonNode userInfo) {
+        String nickname = userInfo.path("kakao_account").path("profile").path("nickname").asText("");
+        if (nickname.isBlank()) {
+            nickname = userInfo.path("properties").path("nickname").asText("");
+        }
+        return nickname.isBlank() ? "카카오 사용자" : nickname;
+    }
+
     // --- 카카오 API 통신 메서드 ---
 
     private String getAccessToken(String code) {
@@ -88,6 +102,9 @@ public class KakaoAuthService {
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("grant_type", "authorization_code");
         params.add("client_id", clientId);
+        if (!clientSecret.isBlank()) {
+            params.add("client_secret", clientSecret.trim());
+        }
         params.add("redirect_uri", redirectUri);
         params.add("code", code);
 
