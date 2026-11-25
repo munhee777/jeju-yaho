@@ -6,6 +6,7 @@ import { loadPaymentWidget } from '@tosspayments/payment-widget-sdk';
 import { money } from '../../data/stays.ts';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
+import { decodeJwtPayload } from '../../api/jwt.ts';
 
 interface ReservationState {
     roomId: number;
@@ -54,15 +55,7 @@ export function ReservationPage() {
         }
 
         try {
-            const base64Payload = token.split('.')[1];
-            const decoded = JSON.parse(
-                decodeURIComponent(
-                    atob(base64Payload)
-                        .split('')
-                        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                        .join('')
-                )
-            );
+            const decoded = decodeJwtPayload(token);
             if (decoded.name) setGuestName(decoded.name);
         } catch {}
     }, [roomState, navigate]);

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { WeatherWidget} from "../common/WeatherWidget.tsx";
 import { NotificationBell} from "../common/NotificationBell.tsx";
+import { decodeJwtPayload } from '../../api/jwt.ts';
 
 interface HomeNavbarProps {
     isLoggedIn: boolean;
@@ -37,15 +38,7 @@ export function HomeNavbar({ isLoggedIn, onLogout, onOpenTourMap }: HomeNavbarPr
         const token = localStorage.getItem('accessToken');
         if (token && isLoggedIn) {
             try {
-                const base64Payload = token.split('.')[1];
-                const decodedPayload = JSON.parse(
-                    decodeURIComponent(
-                        atob(base64Payload)
-                            .split('')
-                            .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                            .join('')
-                    )
-                );
+                const decodedPayload = decodeJwtPayload(token);
                 if (decodedPayload.name) {
                     setUserName(decodedPayload.name);
                 } else if (decodedPayload.sub) {

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { requestApplyHost } from '../../api/auth.ts';
 import axios from 'axios';
 import { X, Building } from 'lucide-react';
+import { decodeJwtPayload } from '../../api/jwt.ts';
 
 export function HostApplyBanner() {
     const [userRole, setUserRole] = useState<string | null>(null);
@@ -14,15 +15,7 @@ export function HostApplyBanner() {
         const token = localStorage.getItem('accessToken');
         if (token) {
             try {
-                const base64Payload = token.split('.')[1];
-                const decodedPayload = JSON.parse(
-                    decodeURIComponent(
-                        atob(base64Payload)
-                            .split('')
-                            .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
-                            .join('')
-                    )
-                );
+                const decodedPayload = decodeJwtPayload(token);
                 // 토큰에서 역할 추출
                 setUserRole(decodedPayload.role || null);
             } catch {
