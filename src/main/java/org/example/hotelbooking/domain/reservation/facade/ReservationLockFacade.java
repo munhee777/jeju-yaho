@@ -65,8 +65,9 @@ public class ReservationLockFacade {
         RLock lock = redissonClient.getLock("room_lock:" + roomId);
 
         try {
-            // 락 획득 시도: 최대 5초 대기, 락 획득 후 3초간 유지
-            if (!lock.tryLock(5, 3, TimeUnit.SECONDS)) {
+            // 최대 5초 대기. 유지 시간(leaseTime)은 지정하지 않는다:
+            // Redisson watchdog이 작업이 끝날 때까지 락을 자동 연장하고, 서버가 죽으면 약 30초 후 만료된다.
+            if (!lock.tryLock(5, TimeUnit.SECONDS)) {
                 log.warn("{} 락 획득 실패 - roomId: {}", action, roomId);
                 throw new RuntimeException("현재 처리량이 많아 지연되고 있습니다. 잠시 후 다시 시도해주세요.");
             }
@@ -78,7 +79,7 @@ public class ReservationLockFacade {
             throw new RuntimeException(action + " 처리 중 시스템 오류가 발생했습니다.");
         } finally {
             // 로직이 끝나면 반드시 락 반납
-            if (lock.isLocked() && lock.isHeldByCurrentThread()) {
+            if (lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
         }

@@ -11,13 +11,26 @@ import java.util.List;
 
 public interface RoomInventoryRepository extends JpaRepository<RoomInventory, Long> {
 
-    // 특정 객실의 특정 날짜 구간 재고 조회
-    @Query("SELECT ri FROM RoomInventory ri WHERE ri.room.roomId = :roomId AND ri.inventoryDate BETWEEN :checkIn AND :checkOut")
-    List<RoomInventory> findInventoriesForReservation(
-            @Param("roomId") Long roomId,
-            @Param("checkIn") LocalDate checkIn,
-            @Param("checkOut") LocalDate checkOut
-    );
+    // 💡 재고 차감: "남은 수가 있을 때만 -1"을 DB에서 한 번에 수행한다. (읽고 계산해서 덮어쓰지 않음)
+    // 반환값(갱신된 날짜 수)이 숙박 일수보다 작으면 매진/미판매 날짜가 있는 것이므로 호출자가 롤백해야 한다.
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE RoomInventory ri SET ri.availableCount = ri.availableCount - 1 " +
+            "WHERE ri.room.roomId = :roomId " +
+            "  AND ri.inventoryDate >= :checkIn AND ri.inventoryDate < :checkOut " +
+            "  AND ri.availableCount > 0")
+    int decreaseAvailable(@Param("roomId") Long roomId,
+                          @Param("checkIn") LocalDate checkIn,
+                          @Param("checkOut") LocalDate checkOut);
+
+    // 💡 재고 반환 (취소 / 선점 해제)
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE RoomInventory ri SET ri.availableCount = ri.availableCount + 1 " +
+            "WHERE ri.room.roomId = :roomId " +
+            "  AND ri.inventoryDate >= :checkIn AND ri.inventoryDate < :checkOut")
+    int increaseAvailable(@Param("roomId") Long roomId,
+                          @Param("checkIn") LocalDate checkIn,
+                          @Param("checkOut") LocalDate checkOut);
+
     // 💡 Fetch Join을 사용해 RoomInventory를 가져올 때 Room 정보도 한 번에(N+1 방지) 긁어옵니다.
     @Query("SELECT ri FROM RoomInventory ri JOIN FETCH ri.room r " +
             "WHERE r.accommodation.contentId = :contentId " + // ⚠️ Room 엔티티 안의 Accommodation 필드명에 맞게 수정!

@@ -1,6 +1,8 @@
 package org.example.hotelbooking.domain.reservation.service;
 
 import lombok.RequiredArgsConstructor;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.example.hotelbooking.domain.accommodation.entity.Accommodation;
 import org.example.hotelbooking.domain.member.entity.Member;
 import org.example.hotelbooking.domain.member.repository.MemberRepository;
@@ -11,7 +13,6 @@ import org.example.hotelbooking.domain.reservation.policy.RefundPolicy;
 import org.example.hotelbooking.domain.reservation.repository.ReservationRepository;
 import org.example.hotelbooking.domain.review.repository.ReviewRepository;
 import org.example.hotelbooking.domain.room.entity.Room;
-import org.example.hotelbooking.domain.room.entity.RoomInventory;
 import org.example.hotelbooking.domain.room.repository.RoomInventoryRepository;
 import org.example.hotelbooking.domain.room.repository.RoomRepository;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,7 @@ public class ReservationService {
     private final RoomRepository roomRepository;
     private final ReviewRepository reviewRepository;
     private final MailService mailService;
+    private final EntityManager entityManager;
 
     // 결제 대기(PENDING) 상태로 재고를 잡아두는 시간
     private static final Duration PENDING_HOLD = Duration.ofMinutes(15);
@@ -61,19 +63,11 @@ public class ReservationService {
     public ReservationDto.PrepareResponse reservePending(Long memberId, Long roomId, LocalDate checkIn, LocalDate checkOut) {
         int totalPrice = calculateTotalPrice(roomId, checkIn, checkOut);
 
-        // 체크인 ~ 체크아웃 전날(-1일)까지의 재고 조회
-        List<RoomInventory> inventories = roomInventoryRepository
-                .findInventoriesForReservation(roomId, checkIn, checkOut.minusDays(1));
-
-        // 요청한 숙박 일수와 DB에 세팅된 재고 일수가 일치하는지 검증
+        // 재고 차감: 모든 숙박일이 차감돼야 성공. 하나라도 매진이면 예외 → 트랜잭션 롤백으로 전부 원복.
+        // 분산 락이 풀리거나 우회되더라도 DB의 조건부 UPDATE가 초과 판매를 막는 최종 방어선이다.
         long days = ChronoUnit.DAYS.between(checkIn, checkOut);
-        if (inventories.size() != days) {
-            throw new IllegalArgumentException("예약할 수 없는 날짜가 포함되어 있습니다.");
-        }
-
-        // 재고 차감 (Dirty Checking으로 자동 UPDATE 쿼리 발생)
-        for (RoomInventory inventory : inventories) {
-            inventory.decreaseCount(1);
+        if (roomInventoryRepository.decreaseAvailable(roomId, checkIn, checkOut) != days) {
+            throw new IllegalArgumentException("예약할 수 없는 날짜가 포함되어 있거나 객실이 모두 예약되었습니다.");
         }
 
         Member member = memberRepository.findById(memberId)
@@ -116,6 +110,7 @@ public class ReservationService {
     public void confirmPending(String orderId, String paymentKey) {
         Reservation reservation = reservationRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
+        lockForUpdate(reservation);
 
         // PENDING이 아니면(스케줄러가 이미 해제 등) IllegalStateException
         reservation.confirm(paymentKey);
@@ -145,6 +140,7 @@ public class ReservationService {
     public void releasePending(Long reservationId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약입니다."));
+        lockForUpdate(reservation);
 
         // 락 대기 중에 결제가 확정됐거나 이미 해제된 경우: 건드리지 않는다.
         if (!Reservation.PENDING.equals(reservation.getStatus())) {
@@ -176,7 +172,8 @@ public class ReservationService {
 
     @Transactional
     public void cancelReservation(Long reservationId, Long requesterMemberId) {
-        // 1~2. 예약 조회 및 취소 가능 여부 검증 (락 안에서 다시 검증)
+        // 1~2. 예약 행을 잠근 뒤 취소 가능 여부 검증 (환불 전 사전 검증 이후 상태가 바뀌었을 수 있음)
+        reservationRepository.findById(reservationId).ifPresent(this::lockForUpdate);
         Reservation reservation = findCancelable(reservationId, requesterMemberId);
 
         // 3. 예약 상태 취소로 변경 (Dirty Checking)
@@ -184,6 +181,13 @@ public class ReservationService {
 
         // 4. 재고 복구
         restoreInventory(reservation);
+    }
+
+    // 상태를 바꾸기 전에 예약 행을 잠그고(SELECT ... FOR UPDATE) DB의 최신 값을 다시 읽는다.
+    // 같은 예약의 확정/해제/취소가 겹치면 한 번에 하나씩 처리돼 재고가 두 번 반환되지 않는다.
+    // (open-in-view로 같은 요청에서 먼저 읽은 값이 남아 있을 수 있어 단순 조회가 아닌 refresh가 필요)
+    private void lockForUpdate(Reservation reservation) {
+        entityManager.refresh(reservation, LockModeType.PESSIMISTIC_WRITE);
     }
 
     private Reservation findCancelable(Long reservationId, Long requesterMemberId) {
@@ -216,15 +220,10 @@ public class ReservationService {
     }
 
     private void restoreInventory(Reservation reservation) {
-        List<RoomInventory> inventories = roomInventoryRepository.findInventoriesForReservation(
+        roomInventoryRepository.increaseAvailable(
                 reservation.getRoom().getRoomId(),
                 reservation.getCheckInDate(),
-                reservation.getCheckOutDate().minusDays(1)
-        );
-
-        for (RoomInventory inventory : inventories) {
-            inventory.increaseCount(1);
-        }
+                reservation.getCheckOutDate());
     }
 
     // 내 예약 목록 조회

@@ -35,15 +35,5 @@ public class RoomInventory {
         this.availableCount = availableCount;
     }
 
-    // 💡 동시성 환경에서 호출될 재고 차감 로직
-    public void decreaseCount(int count) {
-        if (this.availableCount - count < 0) {
-            throw new IllegalArgumentException("해당 날짜의 객실이 모두 예약되었습니다.");
-        }
-        this.availableCount -= count;
-    }
-    // 💡 예약 취소 시 재고 복구 로직
-    public void increaseCount(int count) {
-        this.availableCount += count;
-    }
+    // 재고 증감은 RoomInventoryRepository의 원자적 UPDATE로만 수행한다. (엔티티에서 읽고 덮어쓰면 갱신이 유실됨)
 }
