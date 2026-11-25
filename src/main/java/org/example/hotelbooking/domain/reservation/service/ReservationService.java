@@ -7,6 +7,7 @@ import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.member.service.MailService;
 import org.example.hotelbooking.domain.reservation.dto.ReservationDto;
 import org.example.hotelbooking.domain.reservation.entity.Reservation;
+import org.example.hotelbooking.domain.reservation.policy.RefundPolicy;
 import org.example.hotelbooking.domain.reservation.repository.ReservationRepository;
 import org.example.hotelbooking.domain.review.repository.ReviewRepository;
 import org.example.hotelbooking.domain.room.entity.Room;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -111,12 +113,12 @@ public class ReservationService {
 
     // 💡 2단계: 토스 결제 승인이 끝난 PENDING 예약을 확정하고 안내 메일을 보낸다.
     @Transactional
-    public void confirmPending(String orderId) {
+    public void confirmPending(String orderId, String paymentKey) {
         Reservation reservation = reservationRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
 
         // PENDING이 아니면(스케줄러가 이미 해제 등) IllegalStateException
-        reservation.confirm();
+        reservation.confirm(paymentKey);
 
         Member member = reservation.getMember();
         Room room = reservation.getRoom();
@@ -152,10 +154,39 @@ public class ReservationService {
         restoreInventory(reservation);
     }
 
-    // 기존 createReservation 아래에 추가
+    // 환불 전 사전 검증 결과: 결제 키(미저장 예약은 null)와 환불 정책에 따른 환불액
+    public record CancelTarget(String paymentKey, int totalPrice, int refundRate, int refundAmount) {}
+
+    @Transactional(readOnly = true)
+    public CancelTarget getCancelTarget(Long reservationId, Long requesterMemberId) {
+        Reservation reservation = findCancelable(reservationId, requesterMemberId);
+
+        // 본인 예약을 취소하면 게스트 기준, 남의 예약을 숙소 관리자가 취소하면 전액 환불
+        boolean cancelledByHost = !reservation.getMember().getMemberId().equals(requesterMemberId);
+        int rate = RefundPolicy.refundRate(cancelledByHost, reservation.getCreatedAt(), LocalDateTime.now(),
+                today(), reservation.getCheckInDate());
+
+        return new CancelTarget(reservation.getPaymentKey(), reservation.getTotalPrice(), rate,
+                RefundPolicy.refundAmount(reservation.getTotalPrice(), rate));
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Asia/Seoul")); // 서버 시간대(UTC 등)와 무관하게 한국 날짜 기준
+    }
+
     @Transactional
     public void cancelReservation(Long reservationId, Long requesterMemberId) {
-        // 1. 예약 정보 조회
+        // 1~2. 예약 조회 및 취소 가능 여부 검증 (락 안에서 다시 검증)
+        Reservation reservation = findCancelable(reservationId, requesterMemberId);
+
+        // 3. 예약 상태 취소로 변경 (Dirty Checking)
+        reservation.cancel();
+
+        // 4. 재고 복구
+        restoreInventory(reservation);
+    }
+
+    private Reservation findCancelable(Long reservationId, Long requesterMemberId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약입니다."));
 
@@ -166,16 +197,22 @@ public class ReservationService {
         boolean isGuest = guestMemberId.equals(requesterMemberId);
         boolean isHostOwner = hostMemberId != null && hostMemberId.equals(requesterMemberId);
 
-        // 2. 본인의 예약인지 검증 및 취소, 숙소 관리자 예약 취소
+        // 예약자 본인 또는 해당 숙소의 관리자만 취소 가능
         if (!isGuest && !isHostOwner) {
             throw new IllegalArgumentException("예약자 본인 또는 해당 숙소의 관리자만 예약을 취소할 수 있습니다.");
         }
-
-        // 3. 예약 상태 취소로 변경 (Dirty Checking)
-        reservation.cancel();
-
-        // 4. 재고 복구
-        restoreInventory(reservation);
+        if (!Reservation.COMPLETED.equals(reservation.getStatus())) {
+            throw new IllegalStateException(Reservation.CANCELED.equals(reservation.getStatus())
+                    ? "이미 취소된 예약입니다." : "결제가 완료된 예약만 취소할 수 있습니다.");
+        }
+        if (!reservation.getCheckOutDate().isAfter(today())) {
+            throw new IllegalStateException("이용이 끝난 예약은 취소할 수 없습니다.");
+        }
+        // 게스트는 체크인 당일까지만 취소 가능 (투숙 시작 후에는 불가, 숙소 관리자는 가능)
+        if (isGuest && today().isAfter(reservation.getCheckInDate())) {
+            throw new IllegalStateException("체크인 날짜가 지난 예약은 취소할 수 없습니다. 숙소에 문의해 주세요.");
+        }
+        return reservation;
     }
 
     private void restoreInventory(Reservation reservation) {

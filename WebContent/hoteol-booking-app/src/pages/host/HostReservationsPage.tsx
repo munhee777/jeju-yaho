@@ -12,6 +12,7 @@ import { money } from '../../data/stays.ts';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { HostReservationCard} from "../../components/host/HostReservationCard.tsx";
+import { describeRefund, type RefundQuote } from '../../api/refund.ts';
 
 export interface HostReservationItem {
     reservationId: number;
@@ -130,22 +131,27 @@ export function HostReservationsPage() {
     }, [reservations, activeTab, selectedStayId, searchKeyword, todayStr]);
 
     const handleHostCancel = async (item: HostReservationItem) => {
-        const confirmCancel = window.confirm(
-            `예약자 [${item.guestName}]님의 예약을 취소하시겠습니까?\n` +
-            `· 숙소/객실: ${item.stayTitle} - ${item.roomTitle}\n` +
-            `· 일정: ${item.checkInDate} ~ ${item.checkOutDate}\n\n` +
-            `취소 시 되돌릴 수 없습니다.`
-        );
-        if (!confirmCancel) return;
-
         const token = localStorage.getItem('accessToken');
         setCancelingId(item.reservationId);
 
         try {
-            await axios.patch(`/api/v1/reservations/${item.reservationId}/cancel`, {}, {
+            const { data: quote } = await axios.get<RefundQuote>(
+                `/api/v1/reservations/${item.reservationId}/refund-quote`,
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            const confirmCancel = window.confirm(
+                `예약자 [${item.guestName}]님의 예약을 취소하시겠습니까?\n` +
+                `· 숙소/객실: ${item.stayTitle} - ${item.roomTitle}\n` +
+                `· 일정: ${item.checkInDate} ~ ${item.checkOutDate}\n` +
+                `· ${describeRefund(quote)}\n\n` +
+                `취소 시 되돌릴 수 없습니다.`
+            );
+            if (!confirmCancel) return;
+
+            const { data } = await axios.patch<string>(`/api/v1/reservations/${item.reservationId}/cancel`, {}, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            alert('해당 예약이 취소 처리되었습니다.');
+            alert(data);
             setReservations((prev) =>
                 prev.map((r) =>
                     r.reservationId === item.reservationId ? { ...r, status: 'CANCELED' } : r

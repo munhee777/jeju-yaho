@@ -59,22 +59,58 @@ public class TossPaymentService {
         }
     }
 
-    // 2. 결제 취소(환불) API 호출 (보상 트랜잭션용)
+    // 2. 전액 환불
     public void cancelPayment(String paymentKey, String cancelReason) {
+        cancelPayment(paymentKey, cancelReason, null, null);
+    }
+
+    /**
+     * 결제 취소(환불) API 호출. 환불이 확인되지 않으면 예외를 던진다.
+     *
+     * @param cancelAmount   부분 환불 금액 (null이면 전액)
+     * @param idempotencyKey 같은 요청이 동시에/반복해서 들어와도 한 번만 처리되도록 하는 키 (null이면 미사용)
+     */
+    public void cancelPayment(String paymentKey, String cancelReason, Integer cancelAmount, String idempotencyKey) {
         String url = "https://api.tosspayments.com/v1/payments/" + paymentKey + "/cancel";
 
         Map<String, Object> params = new HashMap<>();
         params.put("cancelReason", cancelReason);
+        if (cancelAmount != null) {
+            params.put("cancelAmount", cancelAmount);
+        }
 
-        HttpEntity<Map<String, Object>> request = new HttpEntity<>(params, getHeaders());
+        HttpHeaders headers = getHeaders();
+        if (idempotencyKey != null) {
+            headers.set("Idempotency-Key", idempotencyKey);
+        }
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(params, headers);
 
         try {
             restTemplate.postForEntity(url, request, String.class);
-            log.info("🔄 토스 결제 자동 취소(환불) 완료 - PaymentKey: {}, 사유: {}", paymentKey, cancelReason);
-        } catch (Exception e) {
-            log.error("❌ 토스 결제 자동 취소 실패 - 수동 환불 필요: {}", e.getMessage());
-            // 실무에서는 여기에 슬랙 알림 등을 붙여서 관리자가 수동으로 환불하게 만듭니다.
+            log.info("🔄 토스 결제 취소(환불) 완료 - PaymentKey: {}, 사유: {}", paymentKey, cancelReason);
+        } catch (HttpStatusCodeException e) {
+            // 이미 환불된 결제는 성공으로 처리 (환불 후 DB 취소가 실패했을 때 재시도할 수 있도록)
+            if (e.getResponseBodyAsString().contains("ALREADY_CANCELED_PAYMENT")) {
+                log.info("이미 환불된 결제 - PaymentKey: {}", paymentKey);
+                return;
+            }
+            log.error("❌ 토스 결제 취소 실패: {}", e.getResponseBodyAsString());
+            throw new IllegalStateException("토스 결제 취소 실패", e);
         }
+    }
+
+    // 3. 결제 조회: 지금까지 환불된 금액 (총 결제 금액 - 취소 가능 잔액)
+    public int getRefundedAmount(String paymentKey) {
+        String url = "https://api.tosspayments.com/v1/payments/" + paymentKey;
+
+        Map<?, ?> payment = restTemplate
+                .exchange(url, HttpMethod.GET, new HttpEntity<>(getHeaders()), Map.class)
+                .getBody();
+        if (payment == null || !(payment.get("totalAmount") instanceof Number total)
+                || !(payment.get("balanceAmount") instanceof Number balance)) {
+            throw new IllegalStateException("토스 결제 조회 응답이 올바르지 않습니다.");
+        }
+        return total.intValue() - balance.intValue();
     }
 
     // 토스페이먼츠 Basic Auth 헤더 생성 (시크릿키 뒤에 콜론(:)을 붙여서 Base64 인코딩)

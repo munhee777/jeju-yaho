@@ -54,6 +54,10 @@ public class Reservation {
     @Column(name = "CREATED_AT", updatable = false)
     private LocalDateTime createdAt;
 
+    // 토스 결제 키 (확정 시 저장, 예약 취소 시 환불에 사용. 이 컬럼 도입 전 예약은 NULL)
+    @Column(name = "PAYMENT_KEY", length = 200)
+    private String paymentKey;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
@@ -74,12 +78,13 @@ public class Reservation {
     }
 
     // 결제 승인 완료 → 예약 확정 (PENDING 상태에서만 가능)
-    public void confirm() {
+    public void confirm(String paymentKey) {
         if (!PENDING.equals(this.status)) {
             throw new IllegalStateException("결제 대기 중인 예약만 확정할 수 있습니다. status=" + this.status);
         }
         this.status = COMPLETED;
         this.expiresAt = null;
+        this.paymentKey = paymentKey;
     }
 
     // 결제 시간 초과 / 결제 거절로 선점 해제 (PENDING 상태에서만 가능)
@@ -94,6 +99,10 @@ public class Reservation {
     public void cancel() {
         if (CANCELED.equals(this.status)) {
             throw new IllegalStateException("이미 취소된 예약입니다.");
+        }
+        // PENDING/EXPIRED는 취소 대상이 아님 (EXPIRED는 이미 재고를 반환했으므로 다시 반환하면 안 됨)
+        if (!COMPLETED.equals(this.status)) {
+            throw new IllegalStateException("결제가 완료된 예약만 취소할 수 있습니다.");
         }
         this.status = CANCELED;
     }

@@ -15,6 +15,9 @@ public class ReservationDto {
     // 결제창을 열기 전에 서버가 발급하는 주문 정보 (금액은 서버 계산값)
     public record PrepareResponse(String orderId, Integer amount) {}
 
+    // 취소 전 안내용 예상 환불액 (refundable=false면 결제 정보가 없어 자동 환불 불가)
+    public record RefundQuote(int totalPrice, int refundRate, int refundAmount, boolean refundable) {}
+
     @Getter
     @Builder
     public static class MyReservationResponse {

@@ -2,14 +2,13 @@ package org.example.hotelbooking.domain.reservation.controller;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.example.hotelbooking.domain.member.entity.Member;
-import org.example.hotelbooking.domain.member.repository.MemberRepository;
+import org.example.hotelbooking.domain.payment.service.PaymentService;
 import org.example.hotelbooking.domain.reservation.dto.ReservationDto;
-import org.example.hotelbooking.domain.reservation.facade.ReservationLockFacade;
 import org.example.hotelbooking.domain.reservation.service.ReservationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -19,8 +18,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ReservationController {
 
-    private final ReservationLockFacade reservationLockFacade;
-    private final MemberRepository memberRepository;
+    private final PaymentService paymentService;
     private final ReservationService reservationService;
 
     // 내 예약 내역 목록 조회 API
@@ -38,18 +36,31 @@ public class ReservationController {
         return ResponseEntity.ok(reservationService.getHostReservations(email));
     }
 
-    // 예약 취소 API
+    // 취소 전 예상 환불액 조회
+    @GetMapping("/{reservationId}/refund-quote")
+    public ResponseEntity<?> getRefundQuote(
+            @PathVariable Long reservationId,
+            @AuthenticationPrincipal String email
+    ) {
+        try {
+            return ResponseEntity.ok(paymentService.refundQuote(email, reservationId));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
+        }
+    }
+
+    // 예약 취소 API (토스 환불 후 취소)
     @PatchMapping("/{reservationId}/cancel")
     public ResponseEntity<String> cancelReservation(
             @PathVariable Long reservationId,
             @AuthenticationPrincipal String email
     ) {
-        Member member = memberRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다."));
-
-        log.info("예약 취소 요청 수신 - ReservationId: {}, MemberId: {}", reservationId, member.getMemberId());
-        reservationLockFacade.cancelReservationWithLock(reservationId, member.getMemberId());
-
-        return ResponseEntity.ok("예약이 성공적으로 취소되었습니다.");
+        log.info("예약 취소 요청 수신 - ReservationId: {}", reservationId);
+        try {
+            return ResponseEntity.ok(paymentService.cancel(email, reservationId));
+        } catch (ResponseStatusException e) {
+            // 프론트가 response.data를 그대로 문자열로 표시하므로 메시지만 내려준다
+            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
+        }
     }
 }

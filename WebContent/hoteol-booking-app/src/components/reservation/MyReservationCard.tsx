@@ -288,7 +288,7 @@ export function MyReservationCard({
                         </strong>
                     </div>
 
-                    {category === 'UPCOMING' && (
+                    {category === 'UPCOMING' && item.checkInDate >= todayStr && (
                         <button
                             type="button"
                             disabled={canceling}

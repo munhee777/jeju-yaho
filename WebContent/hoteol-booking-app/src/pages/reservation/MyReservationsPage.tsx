@@ -6,6 +6,7 @@ import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { MyReservationCard} from "../../components/reservation/MyReservationCard.tsx";
 import { ReviewWriteModal} from "../../components/reservation/ReviewWriteModal.tsx";
+import { describeRefund, type RefundQuote } from '../../api/refund.ts';
 
 export interface MyReservationItem {
     reservationId: number;
@@ -91,19 +92,23 @@ export function MyReservationsPage() {
     }, [reservations, activeTab, todayStr]);
 
     const handleCancelReservation = async (item: MyReservationItem) => {
-        const confirmCancel = window.confirm(
-            `[${item.stayTitle} - ${item.roomTitle}]\n정말 예약을 취소하시겠습니까? 취소 시 객실 재고가 즉시 복구됩니다.`
-        );
-        if (!confirmCancel) return;
-
         const token = localStorage.getItem('accessToken');
         setCancelingId(item.reservationId);
 
         try {
-            await axios.patch(`/api/v1/reservations/${item.reservationId}/cancel`, {}, {
+            // 취소 전에 서버가 계산한 예상 환불액을 안내
+            const { data: quote } = await axios.get<RefundQuote>(
+                `/api/v1/reservations/${item.reservationId}/refund-quote`,
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (!window.confirm(`[${item.stayTitle} - ${item.roomTitle}]\n${describeRefund(quote)}\n\n예약을 취소하시겠습니까?`)) {
+                return;
+            }
+
+            const { data } = await axios.patch<string>(`/api/v1/reservations/${item.reservationId}/cancel`, {}, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            alert('예약이 정상적으로 취소되었습니다.');
+            alert(data);
             setReservations((prev) =>
                 prev.map((r) =>
                     r.reservationId === item.reservationId ? { ...r, status: 'CANCELED' } : r

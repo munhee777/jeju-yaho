@@ -260,6 +260,13 @@ export function ReservationPage() {
                             <div id="payment-widget" style={{ margin: '10px -10px' }} />
                             <div id="agreement" style={{ margin: '0 -10px 10px -10px' }} />
 
+                            <div style={{ fontSize: '12px', color: '#475569', background: '#f1f5f9', borderRadius: '8px', padding: '10px 12px', lineHeight: 1.7 }}>
+                                <strong>취소·환불 규정</strong>
+                                <br />예약 후 24시간 이내(체크인 전날까지) 또는 체크인 10일 전까지 100%
+                                <br />7~9일 전 90% · 5~6일 전 70% · 3~4일 전 50% · 2일 전~당일 20%
+                                <br />체크인 날짜가 지나면 취소할 수 없으며, 숙소 사정 취소는 100% 환불
+                            </div>
+
                             <button
                                 type="submit"
                                 disabled={nights <= 0}

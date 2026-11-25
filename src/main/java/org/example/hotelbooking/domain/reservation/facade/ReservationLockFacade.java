@@ -33,9 +33,9 @@ public class ReservationLockFacade {
     }
 
     // 💡 결제 승인 후: PENDING → COMPLETED
-    public void confirmWithLock(Long roomId, String orderId) {
+    public void confirmWithLock(Long roomId, String orderId, String paymentKey) {
         executeWithLock(roomId, "예약 확정", () -> {
-            reservationService.confirmPending(orderId);
+            reservationService.confirmPending(orderId, paymentKey);
             return null;
         });
     }
