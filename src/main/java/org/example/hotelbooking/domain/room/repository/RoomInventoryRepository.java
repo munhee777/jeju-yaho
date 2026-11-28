@@ -31,6 +31,19 @@ public interface RoomInventoryRepository extends JpaRepository<RoomInventory, Lo
                           @Param("checkIn") LocalDate checkIn,
                           @Param("checkOut") LocalDate checkOut);
 
+    // 💡 [startDate, startDate + days) 중 재고 행이 없는 날짜만 객실별로 채운다. (기존 행은 건드리지 않음)
+    // shortcut: 객실의 총 재고를 따로 저장하지 않아 그 객실 재고의 최댓값을 사용. 재고 수량 변경 기능이 생기면 ROOM에 컬럼을 둘 것.
+    @Modifying
+    @Query(value = """
+            INSERT INTO ROOM_INVENTORY (ROOM_ID, INVENTORY_DATE, AVAILABLE_COUNT)
+            SELECT s.ROOM_ID, d.DAY, s.STOCK
+              FROM (SELECT ROOM_ID, MAX(AVAILABLE_COUNT) AS STOCK FROM ROOM_INVENTORY GROUP BY ROOM_ID) s
+             CROSS JOIN (SELECT CAST(:startDate AS DATE) + LEVEL - 1 AS DAY FROM DUAL CONNECT BY LEVEL <= :days) d
+             WHERE NOT EXISTS (SELECT 1 FROM ROOM_INVENTORY ri
+                                WHERE ri.ROOM_ID = s.ROOM_ID AND ri.INVENTORY_DATE = d.DAY)
+            """, nativeQuery = true)
+    int insertMissingDates(@Param("startDate") LocalDate startDate, @Param("days") int days);
+
     // 💡 Fetch Join을 사용해 RoomInventory를 가져올 때 Room 정보도 한 번에(N+1 방지) 긁어옵니다.
     @Query("SELECT ri FROM RoomInventory ri JOIN FETCH ri.room r " +
             "WHERE r.accommodation.contentId = :contentId " + // ⚠️ Room 엔티티 안의 Accommodation 필드명에 맞게 수정!
