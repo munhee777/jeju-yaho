@@ -14,10 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -33,14 +31,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 /**
- * 실제 Oracle + Redis를 사용하는 예약 동시성 통합 테스트.
+ * Oracle·Redis 컨테이너를 사용하는 예약 동시성 통합 테스트.
  * 전용 객실/회원을 만들어 사용하고 끝나면 삭제한다.
- *
- * 실행: RUN_INTEGRATION=true SPRING_DATA_REDIS_PORT=6380 ./gradlew test --tests '*ReservationConcurrencyTest'
+ * Docker가 켜져 있으면 ./gradlew test 에서 함께 실행된다.
  */
-@SpringBootTest(properties = "spring.jpa.show-sql=false")
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION", matches = "true")
-class ReservationConcurrencyTest {
+class ReservationConcurrencyTest extends IntegrationTestSupport {
 
     private static final LocalDate CHECK_IN = LocalDate.of(2027, 3, 1);
     private static final LocalDate CHECK_OUT = CHECK_IN.plusDays(2); // 2박

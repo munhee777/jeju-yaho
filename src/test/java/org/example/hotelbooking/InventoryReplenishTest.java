@@ -9,9 +9,7 @@ import org.example.hotelbooking.domain.room.service.RoomService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
@@ -21,13 +19,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 실제 Oracle을 사용하는 재고 자동 생성 통합 테스트. (실행하면 다른 객실의 빠진 재고도 채워진다)
- *
- * 실행: RUN_INTEGRATION=true SPRING_DATA_REDIS_PORT=6380 ./gradlew test --tests '*InventoryReplenishTest'
+ * Oracle 컨테이너를 사용하는 재고 자동 생성 통합 테스트. (실행하면 다른 객실의 빠진 재고도 채워진다)
+ * Docker가 켜져 있으면 ./gradlew test 에서 함께 실행된다.
  */
-@SpringBootTest(properties = "spring.jpa.show-sql=false")
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION", matches = "true")
-class InventoryReplenishTest {
+class InventoryReplenishTest extends IntegrationTestSupport {
 
     @Autowired RoomService roomService;
     @Autowired RoomRepository roomRepository;

@@ -1,0 +1,19 @@
+side	run	scenario	requests	stock	success	oversold	soldOut	lockTimeout	otherError	remaining	totalMs	p50Ms	p95Ms
+before	1	A_normal	1000	10	10	0	990	0	0	[0, 0]	3119	1632	2769
+before	1	B_slow	1000	10	20	10	721	259	0	[0, 0]	5162	4376	5006
+before	1	C_noLock	1000	10	808	798	192	0	0	[4, 4]	1761	1035	1554
+before	2	A_normal	1000	10	10	0	990	0	0	[0, 0]	3741	2121	3326
+before	2	B_slow	1000	10	20	10	819	161	0	[0, 0]	5146	4274	5005
+before	2	C_noLock	1000	10	710	700	290	0	0	[0, 0]	1852	1036	1552
+before	3	A_normal	1000	10	10	0	990	0	0	[0, 0]	3714	1970	3197
+before	3	B_slow	1000	10	20	10	802	178	0	[0, 0]	5171	4254	5005
+before	3	C_noLock	1000	10	755	745	245	0	0	[0, 0]	1629	974	1397
+after	1	A_normal	1000	10	10	0	990	0	0	[0, 0]	3789	2230	3332
+after	1	B_slow	1000	10	10	0	378	612	0	[0, 0]	5197	5044	5082
+after	1	C_noLock	1000	10	10	0	990	0	0	[0, 0]	455	204	306
+after	2	A_normal	1000	10	10	0	990	0	0	[0, 0]	3706	1977	3139
+after	2	B_slow	1000	10	10	0	356	634	0	[0, 0]	5263	5038	5128
+after	2	C_noLock	1000	10	10	0	990	0	0	[0, 0]	550	193	359
+after	3	A_normal	1000	10	10	0	990	0	0	[0, 0]	3123	1586	2762
+after	3	B_slow	1000	10	10	0	406	584	0	[0, 0]	5217	5057	5099
+after	3	C_noLock	1000	10	10	0	990	0	0	[0, 0]	433	175	322
