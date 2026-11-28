@@ -97,7 +97,7 @@ export function AdminAccommodationsPage() {
             alert(`[${item.title}] 숙소 승인이 완료되었습니다.`);
             setPendingList((prev) => prev.filter((p) => p.contentId !== item.contentId));
         } catch (err: any) {
-            alert(err.response?.data?.message || err.response?.data || '승인 처리 중 오류가 발생했습니다.');
+            alert(err.response?.data?.message || '승인 처리 중 오류가 발생했습니다.');
         } finally {
             setProcessingId(null);
         }
@@ -117,7 +117,7 @@ export function AdminAccommodationsPage() {
             setPendingList((prev) => prev.filter((p) => p.contentId !== contentId));
             setRejectTarget(null);
         } catch (err: any) {
-            alert(err.response?.data?.message || err.response?.data || '반려 처리 중 오류가 발생했습니다.');
+            alert(err.response?.data?.message || '반려 처리 중 오류가 발생했습니다.');
         } finally {
             setProcessingId(null);
         }

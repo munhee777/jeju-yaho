@@ -79,12 +79,8 @@ public class AccommodationController {
         if (email == null || "anonymousUser".equals(email)) {
             return ResponseEntity.status(401).body(Map.of("message", "로그인이 만료되었거나 유효하지 않습니다. 다시 로그인해 주세요."));
         }
-        try {
-            String contentId = accommodationService.register(email, request);
-            return ResponseEntity.ok(contentId);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", "숙소 등록 실패: " + e.getMessage()));
-        }
+        String contentId = accommodationService.register(email, request);
+        return ResponseEntity.ok(contentId);
     }
 
     // 💡 2. 호스트 내 숙소 상세 목록 조회 API (DB 전체 컬럼 반환)
@@ -115,12 +111,8 @@ public class AccommodationController {
             @PathVariable String contentId,
             @AuthenticationPrincipal String email
     ) {
-        try {
-            accommodationService.deleteMyAccommodation(email, contentId);
-            return ResponseEntity.ok(Map.of("message", "숙소가 정상적으로 삭제되었습니다."));
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-        }
+        accommodationService.deleteMyAccommodation(email, contentId);
+        return ResponseEntity.ok(Map.of("message", "숙소가 정상적으로 삭제되었습니다."));
     }
 
 

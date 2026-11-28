@@ -7,7 +7,9 @@ import org.example.hotelbooking.domain.reservation.repository.ReservationReposit
 import org.example.hotelbooking.domain.reservation.service.ReservationService;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.util.concurrent.TimeUnit;
@@ -69,7 +71,7 @@ public class ReservationLockFacade {
             // Redisson watchdog이 작업이 끝날 때까지 락을 자동 연장하고, 서버가 죽으면 약 30초 후 만료된다.
             if (!lock.tryLock(5, TimeUnit.SECONDS)) {
                 log.warn("{} 락 획득 실패 - roomId: {}", action, roomId);
-                throw new RuntimeException("현재 처리량이 많아 지연되고 있습니다. 잠시 후 다시 시도해주세요.");
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "현재 처리량이 많아 지연되고 있습니다. 잠시 후 다시 시도해주세요.");
             }
             return task.get();
 

@@ -19,6 +19,7 @@ export function setupAxiosInterceptors() {
 
             if (
                 error.response?.status === 401 &&
+                localStorage.getItem('accessToken') && // 비로그인 방문자는 재발급/로그인 화면 이동 없음
                 !originalRequest.url?.includes('/auth/refresh') &&
                 !originalRequest._retry
             ) {

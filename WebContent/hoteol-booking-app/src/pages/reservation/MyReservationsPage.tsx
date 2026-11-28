@@ -115,7 +115,7 @@ export function MyReservationsPage() {
                 )
             );
         } catch (err: any) {
-            alert(err.response?.data?.message || err.response?.data || '예약 취소 처리 중 오류가 발생했습니다.');
+            alert(err.response?.data?.message || '예약 취소 처리 중 오류가 발생했습니다.');
         } finally {
             setCancelingId(null);
         }

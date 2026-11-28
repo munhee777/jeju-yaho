@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -12,6 +13,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -42,28 +44,12 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
 
+                // 비로그인/만료 토큰은 401 (프론트가 401을 받으면 토큰을 재발급), 권한 부족은 403
+                .exceptionHandling(handling ->
+                        handling.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+
                 // API 및 정적 리소스 접근 권한 설정
                 .authorizeHttpRequests(auth -> auth
-                        // 1. React 정적 리소스 전체 허용 (Vite 빌드 파일 및 루트)
-                        .requestMatchers(
-                                "/",
-                                "/index.html",
-                                "/assets/**",
-                                "/vite.svg",
-                                "/oauth/callback",
-                                "/*.ico",
-                                "/*.png",
-                                "/*.jpg",
-                                "/*.jpeg",
-                                "/*.svg",
-                                "/*.json",
-                                "/*.js",
-                                "/*.css"
-                        ).permitAll()
-
-                        // 💡 스프링 부트 기본 에러 페이지 포워딩 시 403 마스킹 방지
-                        .requestMatchers("/error").permitAll()
-
                         // 로그인 / 회원가입
                         .requestMatchers("/api/v1/auth/**").permitAll()
 
@@ -85,8 +71,11 @@ public class SecurityConfig {
                         // 숙소 리뷰 조회 허용
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/reviews/stays/**").permitAll()
 
-                        // 그 외 요청은 JWT 인증 필요
-                        .anyRequest().authenticated()
+                        // 그 외 API는 JWT 인증 필요
+                        .requestMatchers("/api/**").authenticated()
+
+                        // API가 아닌 요청은 React 화면과 정적 파일 (컨트롤러는 모두 /api 아래에 둘 것)
+                        .anyRequest().permitAll()
                 )
 
                 // JWT 인증 필터 등록

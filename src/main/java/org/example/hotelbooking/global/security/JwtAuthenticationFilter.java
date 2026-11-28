@@ -29,7 +29,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = resolveToken(request);
 
         // 2. 토큰이 비어있지 않고, 진품(유효기간 안 지남 등)인지 검사합니다.
-        if (token != null && jwtTokenProvider.validateToken(token)) {
+        // role이 없는 토큰(refresh token)은 인증에 사용하지 않는다
+        if (token != null && jwtTokenProvider.validateToken(token) && jwtTokenProvider.getUserRole(token) != null) {
 
             // 3. 진품이라면 토큰 안에 적혀있는 사용자 이메일(Subject)과 역할(Role)을 꺼냅니다.
             String email = jwtTokenProvider.getUserEmail(token);

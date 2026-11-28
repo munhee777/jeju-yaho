@@ -29,12 +29,8 @@ public class ReviewController {
             @AuthenticationPrincipal String email,
             @RequestBody ReviewDto.CreateRequest request
     ) {
-        try {
-            reviewService.createReview(email, request);
-            return ResponseEntity.ok(Map.of("message", "소중한 리뷰가 등록되었습니다."));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-        }
+        reviewService.createReview(email, request);
+        return ResponseEntity.ok(Map.of("message", "소중한 리뷰가 등록되었습니다."));
     }
 
     // 3. 숙소 관리자(호스트) 내 숙소 전체 리뷰 조회
@@ -50,12 +46,8 @@ public class ReviewController {
             @RequestBody ReviewDto.ReplyRequest request,
             @AuthenticationPrincipal String email
     ) {
-        try {
-            reviewService.saveReply(email, reviewId, request.getReply());
-            return ResponseEntity.ok(Map.of("message", "답글이 저장되었습니다."));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-        }
+        reviewService.saveReply(email, reviewId, request.getReply());
+        return ResponseEntity.ok(Map.of("message", "답글이 저장되었습니다."));
     }
 
     // 5. 숙소 관리자 답글 삭제
@@ -64,11 +56,7 @@ public class ReviewController {
             @PathVariable Long reviewId,
             @AuthenticationPrincipal String email
     ) {
-        try {
-            reviewService.deleteReply(email, reviewId);
-            return ResponseEntity.ok(Map.of("message", "답글이 삭제되었습니다."));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
-        }
+        reviewService.deleteReply(email, reviewId);
+        return ResponseEntity.ok(Map.of("message", "답글이 삭제되었습니다."));
     }
 }

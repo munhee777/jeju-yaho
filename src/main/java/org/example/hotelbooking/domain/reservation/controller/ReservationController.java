@@ -8,7 +8,6 @@ import org.example.hotelbooking.domain.reservation.service.ReservationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -42,11 +41,7 @@ public class ReservationController {
             @PathVariable Long reservationId,
             @AuthenticationPrincipal String email
     ) {
-        try {
-            return ResponseEntity.ok(paymentService.refundQuote(email, reservationId));
-        } catch (ResponseStatusException e) {
-            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
-        }
+        return ResponseEntity.ok(paymentService.refundQuote(email, reservationId));
     }
 
     // 예약 취소 API (토스 환불 후 취소)
@@ -56,11 +51,6 @@ public class ReservationController {
             @AuthenticationPrincipal String email
     ) {
         log.info("예약 취소 요청 수신 - ReservationId: {}", reservationId);
-        try {
-            return ResponseEntity.ok(paymentService.cancel(email, reservationId));
-        } catch (ResponseStatusException e) {
-            // 프론트가 response.data를 그대로 문자열로 표시하므로 메시지만 내려준다
-            return ResponseEntity.status(e.getStatusCode()).body(e.getReason());
-        }
+        return ResponseEntity.ok(paymentService.cancel(email, reservationId));
     }
 }

@@ -144,7 +144,6 @@ export function ProfileEditPage() {
         } catch (err: any) {
             alert(
                 err.response?.data?.message ||
-                err.response?.data ||
                 '회원 탈퇴 처리 중 오류가 발생했습니다.'
             );
         } finally {

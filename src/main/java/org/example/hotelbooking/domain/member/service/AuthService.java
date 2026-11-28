@@ -64,23 +64,21 @@ public class AuthService {
             throw new IllegalArgumentException("비밀번호 5회 오류로 30분간 로그인이 제한됩니다.");
         }
 
-        Member member = memberRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new IllegalArgumentException("가입되지 않은 이메일입니다."));
-
-        if ("WITHDRAWN".equals(member.getStatus())) {
-            throw new IllegalArgumentException("이미 탈퇴 처리된 계정입니다.");
-        }
-
-        // 💡 3. 비밀번호 불일치 시 카운트 증가
-        if (!passwordEncoder.matches(request.getPassword(), member.getPassword())) {
+        // 💡 3. 없는 이메일과 틀린 비밀번호는 같은 메시지·같은 횟수 제한 (가입 여부 노출 방지)
+        Member member = memberRepository.findByEmail(request.getEmail()).orElse(null);
+        if (member == null || !passwordEncoder.matches(request.getPassword(), member.getPassword())) {
             failCount++;
             redisTemplate.opsForValue().set(failKey, String.valueOf(failCount), 30, TimeUnit.MINUTES);
 
             if (failCount >= 5) {
                 throw new IllegalArgumentException("비밀번호 5회 오류로 30분간 로그인이 제한됩니다.");
-            } else {
-                throw new IllegalArgumentException("비밀번호가 일치하지 않습니다. (" + failCount + "/5)");
             }
+            throw new IllegalArgumentException("이메일 또는 비밀번호가 일치하지 않습니다. (" + failCount + "/5)");
+        }
+
+        // 탈퇴 여부는 비밀번호가 맞은 본인에게만 알려준다
+        if ("WITHDRAWN".equals(member.getStatus())) {
+            throw new IllegalArgumentException("이미 탈퇴 처리된 계정입니다.");
         }
 
         // 💡 4. 로그인 성공 시 실패 카운트 초기화

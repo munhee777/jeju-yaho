@@ -53,7 +53,8 @@ public class MailService {
 
         } catch (MessagingException | UnsupportedEncodingException e) {
             log.error("메일 발송 중 오류 발생: {}", e.getMessage(), e);
-            throw new RuntimeException("이메일 발송에 실패했습니다. 관리자에게 문의하세요.", e);
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_GATEWAY, "이메일 발송에 실패했습니다. 관리자에게 문의하세요.", e);
         }
     }
 

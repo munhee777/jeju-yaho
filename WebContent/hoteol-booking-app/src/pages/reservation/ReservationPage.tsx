@@ -144,8 +144,8 @@ export function ReservationPage() {
         } catch (err: any) {
             console.error('결제 실패:', err);
             // 재고 없음 등 서버가 내려준 사유가 있으면 안내
-            if (typeof err?.response?.data === 'string') {
-                alert(err.response.data);
+            if (err?.response?.data?.message) {
+                alert(err.response.data.message);
             }
         }
     };

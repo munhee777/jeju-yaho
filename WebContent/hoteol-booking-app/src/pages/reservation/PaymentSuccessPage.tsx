@@ -49,7 +49,7 @@ export function PaymentSuccessPage() {
                 console.error(err);
                 setStatus('error');
                 // 백엔드에서 날려준 에러 메시지(환불 완료 등)를 화면에 표시
-                setErrorMessage(err.response?.data || '결제 및 예약 처리 중 오류가 발생했습니다.');
+                setErrorMessage(err.response?.data?.message || '결제 및 예약 처리 중 오류가 발생했습니다.');
             }
         };
 

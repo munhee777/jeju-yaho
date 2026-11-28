@@ -52,7 +52,7 @@ export function FindPasswordPage() {
             setStep(2);
             setTimeLeft(180);
         } catch (err: any) {
-            setErrorMessage(err.response?.data || '가입되지 않은 이메일이거나 발송에 실패했습니다.');
+            setErrorMessage(err.response?.data?.message || '가입되지 않은 이메일이거나 발송에 실패했습니다.');
         } finally {
             setLoading(false);
         }
@@ -76,7 +76,7 @@ export function FindPasswordPage() {
             setSuccessMessage('이메일 인증이 완료되었습니다. 새 비밀번호를 입력해 주세요.');
             setStep(3);
         } catch (err: any) {
-            setErrorMessage(err.response?.data || '인증 코드가 올바르지 않습니다.');
+            setErrorMessage(err.response?.data?.message || '인증 코드가 올바르지 않습니다.');
         } finally {
             setLoading(false);
         }
@@ -105,7 +105,7 @@ export function FindPasswordPage() {
             alert('비밀번호가 성공적으로 변경되었습니다! 로그인 페이지로 이동합니다.');
             navigate('/login');
         } catch (err: any) {
-            setErrorMessage(err.response?.data || '비밀번호 변경 처리 중 오류가 발생했습니다.');
+            setErrorMessage(err.response?.data?.message || '비밀번호 변경 처리 중 오류가 발생했습니다.');
         } finally {
             setLoading(false);
         }
