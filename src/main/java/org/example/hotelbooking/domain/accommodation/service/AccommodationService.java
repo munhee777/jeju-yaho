@@ -16,6 +16,7 @@ import org.example.hotelbooking.domain.room.entity.Room;
 import org.example.hotelbooking.domain.room.repository.RoomImageRepository;
 import org.example.hotelbooking.domain.room.repository.RoomInventoryRepository;
 import org.example.hotelbooking.domain.room.repository.RoomRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -93,6 +94,7 @@ public class AccommodationService {
 
     // 💡 3. 호스트 내 숙소 정보 수정 (Dirty Checking으로 DB 업데이트)
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void updateMyAccommodation(String email, String contentId, AccommodationDto.UpdateRequest request) {
         Accommodation accommodation = accommodationRepository.findById(contentId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 숙소입니다. id=" + contentId));
@@ -124,6 +126,7 @@ public class AccommodationService {
     // 💡 4. [신규 추가] 호스트 내 숙소 삭제 (진행 예정인 예약이 없을 때만 허용)
     // 💡 4. [벌크 연산 튜닝 적용 완료 🚀] 호스트 내 숙소 삭제 (진행 예정인 예약이 없을 때만 허용)
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void deleteMyAccommodation(String email, String contentId) {
         Accommodation accommodation = accommodationRepository.findById(contentId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 숙소입니다. id=" + contentId));
@@ -191,6 +194,7 @@ public class AccommodationService {
 
     // [총괄관리자용] 숙소 승인 처리
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void approveAccommodation(String contentId) {
         Accommodation accommodation = accommodationRepository.findById(contentId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 숙소입니다. id=" + contentId));
@@ -199,6 +203,7 @@ public class AccommodationService {
 
     // [총괄관리자용] 숙소 반려 처리
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void rejectAccommodation(String contentId, String rejectReason) {
         if (rejectReason == null || rejectReason.isBlank()) {
             throw new IllegalArgumentException("반려 사유를 입력해야 합니다.");

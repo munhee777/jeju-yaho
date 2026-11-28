@@ -15,6 +15,7 @@ import org.example.hotelbooking.domain.review.repository.ReviewRepository;
 import org.example.hotelbooking.domain.room.entity.Room;
 import org.example.hotelbooking.domain.room.repository.RoomInventoryRepository;
 import org.example.hotelbooking.domain.room.repository.RoomRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +61,7 @@ public class ReservationService {
 
     // 💡 1단계: 결제 전에 재고를 먼저 선점하고 PENDING 예약을 만든다. (메일은 확정 시점에 발송)
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public ReservationDto.PrepareResponse reservePending(Long memberId, Long roomId, LocalDate checkIn, LocalDate checkOut) {
         int totalPrice = calculateTotalPrice(roomId, checkIn, checkOut);
 
@@ -137,6 +139,7 @@ public class ReservationService {
 
     // 💡 결제 시간 초과 / 결제 거절된 PENDING 예약의 선점을 풀고 재고를 되돌린다.
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void releasePending(Long reservationId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약입니다."));
@@ -171,6 +174,7 @@ public class ReservationService {
     }
 
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void cancelReservation(Long reservationId, Long requesterMemberId) {
         // 1~2. 예약 행을 잠근 뒤 취소 가능 여부 검증 (환불 전 사전 검증 이후 상태가 바뀌었을 수 있음)
         reservationRepository.findById(reservationId).ifPresent(this::lockForUpdate);

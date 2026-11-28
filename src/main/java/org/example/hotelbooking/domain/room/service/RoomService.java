@@ -15,6 +15,7 @@ import org.example.hotelbooking.domain.room.repository.RoomRepository;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,6 +51,7 @@ public class RoomService {
     @EventListener(ApplicationReadyEvent.class)
     @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void replenishInventory() {
         int inserted = roomInventoryRepository.insertMissingDates(
                 LocalDate.now(ZoneId.of("Asia/Seoul")), INVENTORY_DAYS);
@@ -71,6 +73,7 @@ public class RoomService {
 
     // 💡 2. 호스트: 새 객실 추가 (ROOM + ROOM_IMAGE + 향후 90일 ROOM_INVENTORY 자동 생성)
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public Long createRoom(String email, String contentId, RoomManageDto.SaveRequest request) {
         Accommodation accom = validateHostOwnership(email, contentId);
 
@@ -108,6 +111,7 @@ public class RoomService {
 
     // 💡 3. 호스트: 기존 객실 정보 및 가격 수정
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void updateRoom(String email, Long roomId, RoomManageDto.SaveRequest request) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 객실입니다. id=" + roomId));
@@ -132,6 +136,7 @@ public class RoomService {
 
     // 💡 4. 호스트: 객실 삭제
     @Transactional
+    @CacheEvict(value = "stayListCache", allEntries = true)
     public void deleteRoom(String email, Long roomId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 객실입니다. id=" + roomId));

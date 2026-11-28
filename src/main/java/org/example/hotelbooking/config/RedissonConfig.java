@@ -9,7 +9,9 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
@@ -47,9 +49,14 @@ public class RedissonConfig {
                 // 캐시 데이터의 유효 시간(TTL)을 10분으로 설정
                 .entryTtl(Duration.ofMinutes(10));
 
-        return RedisCacheManager.RedisCacheManagerBuilder
-                .fromConnectionFactory(redisConnectionFactory)
+        // allEntries 삭제 시 기본 KEYS 대신 SCAN으로 지워 Redis를 막지 않는다
+        RedisCacheWriter cacheWriter = RedisCacheWriter.nonLockingRedisCacheWriter(
+                redisConnectionFactory, BatchStrategies.scan(1000));
+
+        return RedisCacheManager.builder(cacheWriter)
                 .cacheDefaults(redisCacheConfiguration)
+                // 캐시 삭제를 트랜잭션 커밋 이후로 미뤄, 커밋 전 데이터가 다시 캐싱되는 것을 막는다
+                .transactionAware()
                 .build();
     }
 }
