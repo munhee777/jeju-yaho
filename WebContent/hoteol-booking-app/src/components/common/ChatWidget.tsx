@@ -51,7 +51,9 @@ export function ChatWidget() {
         setIsLoading(true);
 
         try {
-            const res = await axios.post('/api/v1/chat', { message: userText });
+            // 환영 인사를 뺀 최근 대화를 함께 보내 후속 질문이 이어지게 한다
+            const history = messages.slice(1).slice(-10);
+            const res = await axios.post('/api/v1/chat', { message: userText, history });
             const aiText = res.data.response;
             setMessages((prev) => [...prev, { sender: 'ai', text: aiText }]);
         } catch (error) {
