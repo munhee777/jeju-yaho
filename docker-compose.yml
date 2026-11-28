@@ -1,9 +1,32 @@
-version: '3.8'
+# 로컬 개발용 Oracle + Redis (macOS에서는 Docker Desktop 사용)
+#
+#   docker compose up -d      # 켜기 (로그에 DATABASE IS READY TO USE! 가 나온 뒤 앱 실행)
+#   docker compose stop       # 끄기 (데이터는 볼륨에 유지)
+#   주의: "docker compose down -v" 는 DB 데이터까지 삭제합니다.
+#
+# 앱 실행 인자: --spring.data.redis.port=6380
+# 새 환경에서 DB를 처음 만들 때는 ORACLE_PASSWORD 환경변수가 필요하고, 앱 계정과 스키마는 별도로 만들어야 합니다.
+name: hotel-booking
 
 services:
+  oracle:
+    image: gvenzl/oracle-xe:21-slim   # x86 전용 이미지
+    platform: linux/amd64
+    container_name: oracle21c
+    ports:
+      - "127.0.0.1:1521:1521"
+    environment:
+      - ORACLE_PASSWORD                # 호스트에 설정된 경우에만 전달 (최초 생성 때 사용)
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+    stop_grace_period: 2m              # DB가 정상 종료할 시간을 준다
+
   redis:
-    image: redis:alpine
+    image: redis:8.8.4-alpine
     container_name: hotel-redis
     ports:
-      - "6379:6379"
-    restart: always
+      - "127.0.0.1:6380:6379"
+
+volumes:
+  oracle-data:
+    name: oracle21c_data
