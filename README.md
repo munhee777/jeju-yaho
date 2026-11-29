@@ -78,7 +78,7 @@ Testcontainers로 Oracle과 Redis를 띄워, 로컬 DB 없이 통합 테스트�
 ./gradlew test
 ```
 
-Docker가 꺼져 있으면 컨테이너가 필요한 테스트는 건너뜁니다. 프론트엔드 의존성(`npm install`)이 먼저 설치돼 있어야 합니다. 동시 1,000건 부하 측정은 따로 실행합니다.
+비밀 설정 파일이 없어도 실행됩니다. Docker가 꺼져 있으면 컨테이너가 필요한 테스트는 건너뜁니다. 프론트엔드 의존성(`npm install`)이 먼저 설치돼 있어야 합니다. 동시 1,000건 부하 측정은 따로 실행합니다.
 
 ```bash
 LOAD_TEST=true ./gradlew test --tests '*ReservationLoadTest'
@@ -152,7 +152,7 @@ erDiagram
 
 필요한 것: JDK 21, Node.js, Docker
 
-1. **설정 파일:** 예시 파일을 복사해 값을 채웁니다.
+1. **설정 파일:** 예시 파일을 복사합니다. 실행에는 `spring.datasource.password`(직접 정한 앱 계정 비밀번호)와 `jwt.secret`(`openssl rand -base64 48`로 생성)이 꼭 필요합니다. 나머지 키는 해당 기능을 쓸 때 채웁니다.
 
 ```bash
 cp src/main/resources/application-secret.properties.example src/main/resources/application-secret.properties
@@ -162,13 +162,27 @@ cp src/main/resources/application-secret.properties.example src/main/resources/a
 cp WebContent/hoteol-booking-app/.env.example WebContent/hoteol-booking-app/.env
 ```
 
-2. **DB와 Redis 실행:** DB를 처음 만들 때는 `ORACLE_PASSWORD` 환경변수가 필요합니다.
+2. **DB와 Redis 실행:** DB를 처음 만들 때는 관리자 비밀번호와 앱 계정 비밀번호를 환경변수로 넘깁니다. `APP_USER_PASSWORD`는 설정 파일의 `spring.datasource.password`와 같아야 합니다.
+
+```bash
+export ORACLE_PASSWORD='관리자비밀번호' APP_USER_PASSWORD='앱계정비밀번호'
+```
 
 ```bash
 docker compose up -d
 ```
 
-3. **DB 초기화 (최초 1회):** `XEPDB1`에 `host` 계정을 만들고 [schema.sql](src/test/resources/schema.sql)을 실행합니다. 이어서 [seed.sql](src/test/resources/seed.sql)의 `ROLES` 세 줄을 실행합니다. 계정 비밀번호는 `spring.datasource.password`에 적습니다.
+`docker logs -f oracle21c`에 `DATABASE IS READY TO USE!`가 나올 때까지 기다립니다.
+
+3. **스키마와 권한 데이터 생성 (최초 1회):** 2번과 같은 터미널에서 실행합니다.
+
+```bash
+docker exec -i oracle21c sqlplus -s -L "host/\"$APP_USER_PASSWORD\"@//localhost:1521/XEPDB1" < src/test/resources/schema.sql
+```
+
+```bash
+grep 'INTO ROLES' src/test/resources/seed.sql | docker exec -i oracle21c sqlplus -s -L "host/\"$APP_USER_PASSWORD\"@//localhost:1521/XEPDB1"
+```
 
 4. **실행:** `http://localhost:8080`으로 접속합니다.
 

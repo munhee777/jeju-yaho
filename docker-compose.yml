@@ -5,7 +5,7 @@
 #   주의: "docker compose down -v" 는 DB 데이터까지 삭제합니다.
 #
 # 앱 실행 인자: --spring.data.redis.port=6380
-# 새 환경에서 DB를 처음 만들 때는 ORACLE_PASSWORD 환경변수가 필요하고, 앱 계정과 스키마는 별도로 만들어야 합니다.
+# 새 환경에서 DB를 처음 만들 때는 ORACLE_PASSWORD, APP_USER_PASSWORD 환경변수가 필요합니다. 스키마 생성은 README 참고.
 name: hotel-booking
 
 services:
@@ -17,6 +17,8 @@ services:
       - "127.0.0.1:1521:1521"
     environment:
       - ORACLE_PASSWORD                # 호스트에 설정된 경우에만 전달 (최초 생성 때 사용)
+      - APP_USER=host                  # 최초 생성 때 XEPDB1에 앱 계정을 만든다
+      - APP_USER_PASSWORD              # 앱 계정 비밀번호 (최초 생성 때 사용)
     volumes:
       - oracle-data:/opt/oracle/oradata
     stop_grace_period: 2m              # DB가 정상 종료할 시간을 준다
