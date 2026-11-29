@@ -1,8 +1,46 @@
-<!doctype html><meta charset="utf-8"><style>
-body{margin:0;padding:32px;width:1016px;font:15px -apple-system,'Apple SD Gothic Neo',sans-serif;color:#1c1e21;background:#fff}
-h1{font-size:22px;margin:0 0 4px}p{margin:0;color:#5f6670}h2{font-size:16px;margin:24px 0 8px}h2 span{font-weight:400;color:#5f6670;margin-left:8px;font-size:14px}
-table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #d9dce1;padding:7px 12px;text-align:right}th:first-child,td:first-child{text-align:left;width:34%}
-th{background:#f3f4f6}small{color:#7a818b;margin-left:8px}.bad{background:#fdecec;color:#b42318;font-weight:700}.good{background:#e8f6ee;color:#067647;font-weight:700}</style>
-<h1>예약 동시성 개선 전/후: 같은 객실에 동시 1,000건</h1>
-<p>재고 10개, 2박 · Testcontainers(Oracle Free 23, Redis 8) 로컬 측정 · 3회 실행의 중앙값 (작은 글씨는 최소~최대)</p>
-<p>Before: f406a51 이전 (락 3초 고정, 재고를 읽어서 덮어쓰기) · After: 현재 (락 자동 연장, 조건부 UPDATE)</p><h2>A. 평상시 부하<span>분산 락을 거쳐 1,000건 동시 요청</span></h2><table><tr><th>항목</th><th>Before</th><th>After</th></tr><tr><td>예약 성공 (재고 10)</td><td class="">10건</td><td class="">10건</td></tr><tr><td>초과 판매</td><td class="good">0건</td><td class="good">0건</td></tr><tr><td>매진 응답</td><td class="">990건</td><td class="">990건</td></tr><tr><td>락 대기 초과</td><td class="">0건</td><td class="">0건</td></tr><tr><td>기타 오류</td><td class="">0건</td><td class="">0건</td></tr><tr><td>전체 처리 시간</td><td class="">3,714ms<small>3,119~3,741</small></td><td class="">3,706ms<small>3,123~3,789</small></td></tr><tr><td>응답 시간 p95</td><td class="">3,197ms<small>2,769~3,326</small></td><td class="">3,139ms<small>2,762~3,332</small></td></tr></table><h2>B. 처리 지연<span>첫 요청 하나가 트랜잭션 안에서 4초 지연</span></h2><table><tr><th>항목</th><th>Before</th><th>After</th></tr><tr><td>예약 성공 (재고 10)</td><td class="">20건</td><td class="">10건</td></tr><tr><td>초과 판매</td><td class="bad">10건</td><td class="good">0건</td></tr><tr><td>매진 응답</td><td class="">802건<small>721~819</small></td><td class="">378건<small>356~406</small></td></tr><tr><td>락 대기 초과</td><td class="">178건<small>161~259</small></td><td class="">612건<small>584~634</small></td></tr><tr><td>기타 오류</td><td class="">0건</td><td class="">0건</td></tr><tr><td>전체 처리 시간</td><td class="">5,162ms<small>5,146~5,171</small></td><td class="">5,217ms<small>5,197~5,263</small></td></tr><tr><td>응답 시간 p95</td><td class="">5,005ms<small>5,005~5,006</small></td><td class="">5,099ms<small>5,082~5,128</small></td></tr></table><h2>C. 분산 락 우회<span>락 없이 예약 서비스에 1,000건 동시 요청</span></h2><table><tr><th>항목</th><th>Before</th><th>After</th></tr><tr><td>예약 성공 (재고 10)</td><td class="">755건<small>710~808</small></td><td class="">10건</td></tr><tr><td>초과 판매</td><td class="bad">745건<small>700~798</small></td><td class="good">0건</td></tr><tr><td>매진 응답</td><td class="">245건<small>192~290</small></td><td class="">990건</td></tr><tr><td>락 대기 초과</td><td class="">0건</td><td class="">0건</td></tr><tr><td>기타 오류</td><td class="">0건</td><td class="">0건</td></tr><tr><td>전체 처리 시간</td><td class="">1,761ms<small>1,629~1,852</small></td><td class="">455ms<small>433~550</small></td></tr><tr><td>응답 시간 p95</td><td class="">1,552ms<small>1,397~1,554</small></td><td class="">322ms<small>306~359</small></td></tr></table>
+<!doctype html><meta charset="utf-8"><title>예약 동시성 개선 결과</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1200px;padding:48px;background:#fff;color:#0b0b0b;font:16px/1.5 -apple-system,'Apple SD Gothic Neo',sans-serif;word-break:keep-all}
+h1{font-size:34px;letter-spacing:-.5px}.sub{font-size:19px;color:#52514e;margin-top:6px}
+.how{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:28px 0 16px}
+.how div{border:1px solid #e1e0d9;border-radius:10px;padding:14px 18px}.how b{display:block;margin-bottom:2px}.how span{color:#52514e}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{border:1px solid #e1e0d9;border-radius:12px;padding:20px}
+.card h2{font-size:20px}.card .desc{color:#52514e;font-size:15px;min-height:46px}
+.label{margin-top:16px;font-size:14px;color:#52514e;font-weight:600}
+.pair{display:grid;grid-template-columns:1fr 24px 1fr;align-items:center;gap:6px;margin-top:6px;text-align:center}
+.box{border-radius:10px;padding:10px 4px}.box small{display:block;font-size:13px;color:#52514e}
+.box strong{display:block;font-size:34px;line-height:1.25}.box em{display:block;font-style:normal;font-size:13px;font-weight:700}
+.bad{background:#fdeeee}.bad em{color:#b3261e}.good{background:#eaf6ea}.good em{color:#006300}
+.arrow{color:#898781;font-size:20px}
+.confirm{margin-top:14px;border-top:1px solid #e1e0d9;padding-top:12px;display:flex;justify-content:space-between;font-size:15px}
+.confirm span{color:#52514e}
+.notes{margin-top:24px;background:#f6f6f3;border-radius:10px;padding:16px 20px}.notes li{list-style:none;margin:3px 0}
+.method{margin-top:16px;font-size:13px;color:#898781}
+</style>
+<h1>예약 동시성 개선: 모든 상황에서 초과 판매 0건</h1>
+<p class="sub">남은 객실이 10개일 때, 예약 요청 1,000건을 동시에 보낸 결과</p>
+<div class="how">
+ <div><b>개선 전</b><span>분산 락을 3초 동안만 유지 · 재고를 읽어 계산한 값으로 덮어쓰기</span></div>
+ <div><b>개선 후</b><span>작업이 끝날 때까지 락 자동 연장 · DB에서 재고가 남았을 때만 차감</span></div>
+</div>
+<div class="cards">
+ <section class="card"><h2>① 평상시</h2><p class="desc">1,000명이 동시에 예약</p>
+  <p class="label">초과 판매</p>
+  <div class="pair"><div class="box good"><small>개선 전</small><strong>0건</strong><em>✓ 정상</em></div><div class="arrow">→</div><div class="box good"><small>개선 후</small><strong>0건</strong><em>✓ 정상</em></div></div>
+  <div class="confirm"><span>예약 확정 (재고 10개)</span><b>10건 → 10건</b></div></section>
+ <section class="card"><h2>② 처리가 지연될 때</h2><p class="desc">요청 하나의 처리가 4초 걸림<br>(락 유지 시간 3초 초과)</p>
+  <p class="label">초과 판매</p>
+  <div class="pair"><div class="box bad"><small>개선 전</small><strong>10건</strong><em>✕ 중복 예약</em></div><div class="arrow">→</div><div class="box good"><small>개선 후</small><strong>0건</strong><em>✓ 정상</em></div></div>
+  <div class="confirm"><span>예약 확정 (재고 10개)</span><b>20건 → 10건</b></div></section>
+ <section class="card"><h2>③ 분산 락이 없을 때</h2><p class="desc">락 장애·우회를 가정해<br>락 없이 1,000건 동시 처리</p>
+  <p class="label">초과 판매</p>
+  <div class="pair"><div class="box bad"><small>개선 전</small><strong>745건</strong><em>✕ 중복 예약</em></div><div class="arrow">→</div><div class="box good"><small>개선 후</small><strong>0건</strong><em>✓ 정상</em></div></div>
+  <div class="confirm"><span>예약 확정 (재고 10개)</span><b>755건 → 10건</b></div></section>
+</div>
+<ul class="notes">
+ <li><b>속도:</b> 평상시 1,000건 처리 시간은 개선 전후 모두 약 3.7초로, 속도 저하 없이 정합성을 확보했습니다.</li>
+ <li><b>트레이드오프:</b> 처리 지연 상황에서 “잠시 후 다시 시도” 응답이 178건 → 612건으로 늘었습니다. 느린 요청이 끝날 때까지 락을 유지하기 때문입니다.</li>
+</ul>
+<p class="method">측정 환경: 로컬 Docker(Testcontainers, Oracle·Redis) · 예약 서비스 직접 호출(HTTP 제외) · 객실 1개, 2박 · 각 3회 측정의 중앙값</p>
