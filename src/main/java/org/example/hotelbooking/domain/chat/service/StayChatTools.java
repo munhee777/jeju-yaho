@@ -115,12 +115,22 @@ public class StayChatTools {
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining(" / "));
         List<String> matched = words.stream().filter(text::contains).toList();
-        // 추천 근거로 쓸 수 있게 일치한 낱말 주변(없으면 소개글 앞부분)만 잘라 보낸다
-        String source = matched.isEmpty() ? Objects.requireNonNullElse(stay.getOverview(), "") : text;
-        int at = matched.isEmpty() ? 0 : source.indexOf(matched.get(0));
-        String evidence = source.substring(Math.max(0, at - SNIPPET_RADIUS), Math.min(source.length(), at + SNIPPET_RADIUS * 2));
+        String evidence = evidence(stay.getOverview(), text, matched);
         return new StaySummary(stay.getContentId(), stay.getTitle(), typeName(stay.getLodgingType()), stay.getAddr(),
                 known(stay.getBasePrice()), stay.getRemainingRooms(), stay.getSubFacility(), matched, evidence);
+    }
+
+    // 추천 근거로 쓸 수 있게 일치한 낱말 주변만 잘라 보낸다.
+    // 주소·이름보다 설명이 담긴 소개글의 일치를 먼저 쓰고, 일치가 없으면 소개글 앞부분을 보낸다.
+    static String evidence(String overview, String allText, List<String> matched) {
+        String intro = Objects.requireNonNullElse(overview, "");
+        String word = matched.stream().filter(intro::contains).findFirst().orElse(null);
+        String source = word != null || matched.isEmpty() ? intro : allText;
+        if (word == null && !matched.isEmpty()) {
+            word = matched.get(0);
+        }
+        int at = word == null ? 0 : source.indexOf(word);
+        return source.substring(Math.max(0, at - SNIPPET_RADIUS), Math.min(source.length(), at + SNIPPET_RADIUS * 2));
     }
 
     // 가격 0은 정보가 없다는 뜻이다

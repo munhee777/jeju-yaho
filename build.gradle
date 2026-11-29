@@ -97,3 +97,16 @@ processResources {
 }
 
 
+
+// 일회성 데이터 작업: 숙소 소개글을 TourAPI로 채운다 (scripts/FillAccommodationOverview.java)
+sourceSets {
+    scripts {
+        java.srcDirs = ['scripts']
+        compileClasspath += configurations.runtimeClasspath
+        runtimeClasspath += output + configurations.runtimeClasspath
+    }
+}
+tasks.register('fillOverview', JavaExec) {
+    classpath = sourceSets.scripts.runtimeClasspath
+    mainClass = 'FillAccommodationOverview'
+}
