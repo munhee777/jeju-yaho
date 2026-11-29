@@ -1,6 +1,7 @@
 package org.example.hotelbooking.global.security;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -21,6 +22,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
 @Configuration
 @EnableWebSecurity
@@ -29,6 +31,9 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtTokenProvider jwtTokenProvider;
+
+    @Value("${app.domain:http://localhost:5173}")
+    private String appDomain;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -98,12 +103,9 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // 로컬 개발 환경(Vite) + 배포 서버 IP 주소 허용
+        // 로컬 개발 환경(Vite) + 서비스 주소(app.domain) 허용
         configuration.setAllowedOrigins(
-                List.of(
-                        "http://localhost:5173",
-                        "http://REMOVED_SERVER_IP:8080"
-                )
+                Stream.of("http://localhost:5173", appDomain).distinct().toList()
         );
 
         configuration.setAllowedMethods(
