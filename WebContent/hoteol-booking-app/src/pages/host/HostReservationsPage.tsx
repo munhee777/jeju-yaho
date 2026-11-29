@@ -13,6 +13,7 @@ import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { HostReservationCard} from "../../components/host/HostReservationCard.tsx";
 import { describeRefund, type RefundQuote } from '../../api/refund.ts';
+import { getAccessToken } from '../../api/session.ts';
 
 export interface HostReservationItem {
     reservationId: number;
@@ -50,7 +51,7 @@ export function HostReservationsPage() {
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
     const loadHostReservations = () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 페이지입니다.');
             navigate('/login');
@@ -131,7 +132,7 @@ export function HostReservationsPage() {
     }, [reservations, activeTab, selectedStayId, searchKeyword, todayStr]);
 
     const handleHostCancel = async (item: HostReservationItem) => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         setCancelingId(item.reservationId);
 
         try {

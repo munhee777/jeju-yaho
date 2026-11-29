@@ -1,15 +1,14 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { getAccessToken } from '../../api/session.ts';
 
 export function KakaoCallback() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
 
     useEffect(() => {
-        const token = searchParams.get('token');
-        if (token) {
-            // 발급된 JWT 토큰을 로컬스토리지에 저장
-            localStorage.setItem('accessToken', token);
+        // 서버는 리프레시 쿠키만 내려주고, 액세스 토큰은 앱이 시작할 때(main.tsx) 그 쿠키로 발급받는다
+        if (searchParams.get('login') === 'success' && getAccessToken()) {
             // 처음 가입했거나 아직 닉네임이 없는 카카오 회원은 닉네임 설정 화면으로
             if (searchParams.get('setNickname') === 'true') {
                 navigate('/nickname', { replace: true });

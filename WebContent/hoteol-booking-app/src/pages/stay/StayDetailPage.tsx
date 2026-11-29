@@ -25,6 +25,7 @@ import { StayReviewSection} from "../../components/stay/StayReviewSection.tsx";
 import { toggleAccommodationLike } from '../../api/stays.ts';
 import { fetchNearbyTours, type NearbyTourItem } from '../../api/tours.ts';
 import { fetchStayReviews, type ReviewItem } from '../../api/reviews.ts';
+import { authFetch, getAccessToken } from '../../api/session.ts';
 
 interface StayDetail {
     contentId: string;
@@ -81,9 +82,9 @@ export function StayDetailPage() {
 
     // 숙소 찜 상태 확인
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (token && contentId) {
-            fetch(`/api/v1/likes/accommodations/${contentId}/status`, {
+            authFetch(`/api/v1/likes/accommodations/${contentId}/status`, {
                 headers: { Authorization: `Bearer ${token}` }
             })
                 .then((res) => (res.ok ? res.json() : false))
@@ -127,7 +128,7 @@ export function StayDetailPage() {
     }, [contentId]);
 
     const handleToggleLike = async () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 기능입니다.');
             navigate('/login');

@@ -7,6 +7,7 @@ import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { MyReservationCard} from "../../components/reservation/MyReservationCard.tsx";
 import { ReviewWriteModal} from "../../components/reservation/ReviewWriteModal.tsx";
 import { describeRefund, type RefundQuote } from '../../api/refund.ts';
+import { getAccessToken } from '../../api/session.ts';
 
 export interface MyReservationItem {
     reservationId: number;
@@ -47,7 +48,7 @@ export function MyReservationsPage() {
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
 
     const loadMyReservations = () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 페이지입니다.');
             navigate('/login');
@@ -92,7 +93,7 @@ export function MyReservationsPage() {
     }, [reservations, activeTab, todayStr]);
 
     const handleCancelReservation = async (item: MyReservationItem) => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         setCancelingId(item.reservationId);
 
         try {

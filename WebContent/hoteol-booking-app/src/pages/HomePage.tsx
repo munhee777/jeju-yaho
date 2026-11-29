@@ -17,6 +17,7 @@ import { StaySearchBar} from "../components/home/StaySearchBar.tsx";
 import type { Stay } from "../types/stay";
 import { fetchMyWishlist, toggleAccommodationLike } from "../api/stays";
 import { fetchTours, type TourSummary } from "../api/tours";
+import { getAccessToken, logout } from '../api/session.ts';
 
 const heroTitles = [
     "제주에 머무는 시간,\n여행이 되다",
@@ -51,7 +52,7 @@ export function HomePage() {
     const [checkOut, setCheckOut] = useState(tomorrowStr);
     const [guests, setGuests] = useState(2);
     const [visibleCount, setVisibleCount] = useState(18);
-    const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(localStorage.getItem('accessToken')));
+    const [isLoggedIn, setIsLoggedIn] = useState(() => Boolean(getAccessToken()));
 
     // 지도 모달 상태
     const [modalStays, setModalStays] = useState<Stay[]>([]);
@@ -107,9 +108,13 @@ export function HomePage() {
         setIsTourMapModalOpen(true);
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
+    const handleLogout = async () => {
+        try {
+            await logout();
+        } catch {
+            alert('로그아웃에 실패했습니다. 잠시 후 다시 시도해 주세요.');
+            return;
+        }
         setIsLoggedIn(false);
         alert('로그아웃되었습니다.');
         navigate('/');
@@ -118,7 +123,7 @@ export function HomePage() {
     const [likedContentIds, setLikedContentIds] = useState<Set<string>>(new Set());
 
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (token && isLoggedIn) {
             fetchMyWishlist()
                 .then((data) => setLikedContentIds(new Set(data.map((item) => item.contentId))))

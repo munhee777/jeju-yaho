@@ -98,6 +98,8 @@ public class MemberService {
 
         // 3. 비밀번호 변경이 끝났으므로 합격 티켓 삭제 (재사용 방지)
         redisTemplate.delete(verifiedKey);
+        // 4. 기존 로그인은 더 이상 재발급받지 못하게 한다
+        redisTemplate.delete("RT:" + email);
     }
 
     // 💡 1. 내 정보 조회
@@ -228,5 +230,6 @@ public class MemberService {
 
         // 상태 WITHDRAWN 변경 및 이메일/이름 Unknown 처리 (기존 예약·리뷰 FK는 깨지지 않고 유지됨!)
         member.withdraw(userRole);
+        redisTemplate.delete("RT:" + email); // 탈퇴하면 이메일이 바뀌므로 원래 이메일로 폐기
     }
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Bell, X } from 'lucide-react';
+import { authFetch, getAccessToken } from '../../api/session.ts';
 
 interface NotificationItem {
     id: string;
@@ -22,8 +23,8 @@ export function NotificationBell({ userRole, isLoggedIn }: NotificationBellProps
     // 알림 목록 조회 (ROLE_HOST 및 ROLE_ADMIN 전용)
     useEffect(() => {
         if (isLoggedIn && (userRole === 'ROLE_HOST' || userRole === 'ROLE_ADMIN')) {
-            const token = localStorage.getItem('accessToken');
-            fetch('/api/v1/notifications', {
+            const token = getAccessToken();
+            authFetch('/api/v1/notifications', {
                 headers: { Authorization: `Bearer ${token}` }
             })
                 .then((res) => (res.ok ? res.json() : []))

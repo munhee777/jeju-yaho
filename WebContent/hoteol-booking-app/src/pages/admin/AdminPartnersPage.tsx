@@ -13,6 +13,7 @@ import {
 import { money } from '../../data/stays.ts';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader } from '../../components/common/PageHeader.tsx';
+import { getAccessToken } from '../../api/session.ts';
 
 export interface PartnerStatItem {
     memberId: number;
@@ -32,7 +33,7 @@ export function AdminPartnersPage() {
 
     useEffect(() => {
         window.scrollTo(0, 0);
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('관리자 로그인이 필요합니다.');
             navigate('/login');

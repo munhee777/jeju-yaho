@@ -1,4 +1,5 @@
 import type { Booking, BookingResponse, Stay } from '../types/stay';
+import { authFetch, getAccessToken } from './session';
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
@@ -22,8 +23,8 @@ export async function createReservation(booking: Booking): Promise<BookingRespon
 }
 
 export async function toggleAccommodationLike(contentId: string): Promise<{ liked: boolean; message: string }> {
-  const token = localStorage.getItem('accessToken');
-  const response = await fetch(`${apiBase}/api/v1/likes/accommodations/${contentId}`, {
+  const token = getAccessToken();
+  const response = await authFetch(`${apiBase}/api/v1/likes/accommodations/${contentId}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -35,14 +36,14 @@ export async function toggleAccommodationLike(contentId: string): Promise<{ like
 
 // 💡 내 위시리스트 숙소 목록 조회
 export async function fetchMyWishlist(checkIn?: string, checkOut?: string, guests?: number): Promise<Stay[]> {
-  const token = localStorage.getItem('accessToken');
+  const token = getAccessToken();
   const params = new URLSearchParams();
   if (checkIn && checkIn.trim()) params.append('checkIn', checkIn.trim());
   if (checkOut && checkOut.trim()) params.append('checkOut', checkOut.trim());
   if (guests && guests > 0) params.append('guests', String(guests));
 
   const queryString = params.toString() ? `?${params.toString()}` : '';
-  const response = await fetch(`${apiBase}/api/v1/likes/accommodations/my${queryString}`, {
+  const response = await authFetch(`${apiBase}/api/v1/likes/accommodations/my${queryString}`, {
     headers: {
       Authorization: `Bearer ${token}`,
     },

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { requestLogin, KAKAO_AUTH_URL } from '../../api/auth.ts';
 import axios from 'axios';
 import { Footer } from "../../components/common/Footer.tsx";
+import { setAccessToken } from '../../api/session.ts';
 
 export function LoginPage() {
     const navigate = useNavigate();
@@ -20,7 +21,7 @@ export function LoginPage() {
         try {
             const data = await requestLogin({ email, password });
             // 💡 accessToken만 저장하고, refreshToken 저장 로직은 삭제합니다.
-            localStorage.setItem('accessToken', data.token);
+            setAccessToken(data.token);
             alert('로그인되었습니다!');
             navigate('/');
         } catch (err: unknown) {

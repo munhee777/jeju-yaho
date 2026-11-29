@@ -8,6 +8,7 @@ import {
     MapPin
 } from 'lucide-react';
 import { fetchMyTourWishlist, toggleTourLike } from '../../api/tours.ts';
+import { getAccessToken } from '../../api/session.ts';
 
 export interface TourSliderItem {
     contentId: string;
@@ -49,7 +50,7 @@ export function TourSliderSection({
 
     // 로그인한 유저의 관광지 찜 목록 동기화
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             setLikedTourIds(new Set());
             return;
@@ -65,7 +66,7 @@ export function TourSliderSection({
     const handleToggleLike = async (e: React.MouseEvent, contentId: string) => {
         e.stopPropagation();
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 기능입니다.');
             navigate('/login');

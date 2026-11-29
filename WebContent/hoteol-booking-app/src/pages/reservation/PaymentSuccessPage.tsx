@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import { Footer } from '../../components/common/Footer.tsx';
+import { getAccessToken } from '../../api/session.ts';
 
 export function PaymentSuccessPage() {
     const [searchParams] = useSearchParams();
@@ -30,7 +31,7 @@ export function PaymentSuccessPage() {
 
         const confirmPaymentAndReserve = async () => {
             try {
-                const token = localStorage.getItem('accessToken');
+                const token = getAccessToken();
 
                 // 객실/날짜는 prepare 단계에서 서버에 저장된 주문(orderId)으로 조회하므로 보내지 않는다.
                 const requestBody = {

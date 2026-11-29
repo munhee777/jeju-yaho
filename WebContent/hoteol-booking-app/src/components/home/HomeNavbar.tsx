@@ -18,6 +18,7 @@ import {
 import { WeatherWidget} from "../common/WeatherWidget.tsx";
 import { NotificationBell} from "../common/NotificationBell.tsx";
 import { decodeJwtPayload } from '../../api/jwt.ts';
+import { authFetch, getAccessToken } from '../../api/session.ts';
 
 interface HomeNavbarProps {
     isLoggedIn: boolean;
@@ -35,7 +36,7 @@ export function HomeNavbar({ isLoggedIn, onLogout, onOpenTourMap }: HomeNavbarPr
 
     // 토큰 기반 닉네임 및 권한 파싱
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (token && isLoggedIn) {
             try {
                 const decodedPayload = decodeJwtPayload(token);
@@ -55,9 +56,9 @@ export function HomeNavbar({ isLoggedIn, onLogout, onOpenTourMap }: HomeNavbarPr
 
     // 호스트 계정 승인 숙소 보유 여부 체크
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (token && isLoggedIn && userRole === 'ROLE_HOST') {
-            fetch('/api/v1/accommodations/has-approved', {
+            authFetch('/api/v1/accommodations/has-approved', {
                 headers: { Authorization: `Bearer ${token}` }
             })
                 .then((res) => (res.ok ? res.json() : false))

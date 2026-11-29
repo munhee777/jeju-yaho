@@ -4,6 +4,7 @@ import axios from 'axios';
 import { User, Mail, Lock, Building, AlertTriangle } from 'lucide-react';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
+import { getAccessToken, setAccessToken } from '../../api/session.ts';
 
 interface UserProfile {
     email: string;
@@ -28,7 +29,7 @@ export function ProfileEditPage() {
     const [errorMessage, setErrorMessage] = useState('');
 
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 서비스입니다.');
             navigate('/login');
@@ -70,11 +71,10 @@ export function ProfileEditPage() {
         }
 
         setSaving(true);
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
 
         try {
-            // 💡 1. 타입에 refreshToken 추가
-            const res = await axios.put<{ token: string; refreshToken: string }>('/api/v1/members/me', {
+            const res = await axios.put<{ token: string }>('/api/v1/members/me', {
                 name,
                 currentPassword: currentPassword || undefined,
                 newPassword: newPassword || undefined,
@@ -82,9 +82,7 @@ export function ProfileEditPage() {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            // 💡 2. 액세스, 리프레시 토큰 모두 저장!
-            localStorage.setItem('accessToken', res.data.token);
-            localStorage.setItem('refreshToken', res.data.refreshToken);
+            setAccessToken(res.data.token);
 
             alert('회원정보가 성공적으로 수정되었습니다.');
             window.location.reload();
@@ -102,16 +100,13 @@ export function ProfileEditPage() {
         );
         if (!confirmAction) return;
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         try {
-            // 💡 1. 타입에 refreshToken 추가
-            const res = await axios.patch<{ token: string; refreshToken: string }>('/api/v1/members/me/downgrade-host', {}, {
+            const res = await axios.patch<{ token: string }>('/api/v1/members/me/downgrade-host', {}, {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            // 💡 2. 액세스, 리프레시 토큰 모두 저장!
-            localStorage.setItem('accessToken', res.data.token);
-            localStorage.setItem('refreshToken', res.data.refreshToken);
+            setAccessToken(res.data.token);
 
             alert('숙소 관리자 자격이 해지되어 일반 회원으로 전환되었습니다.');
             window.location.href = '/';
@@ -131,14 +126,14 @@ export function ProfileEditPage() {
 
         setWithdrawing(true);
         setErrorMessage('');
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
 
         try {
             const res = await axios.delete('/api/v1/members/me', {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            localStorage.removeItem('accessToken');
+            setAccessToken(null);
             alert(res.data?.message || '회원 탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다.');
             window.location.href = '/';
         } catch (err: any) {

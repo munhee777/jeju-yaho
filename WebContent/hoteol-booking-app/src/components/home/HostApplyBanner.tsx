@@ -3,6 +3,7 @@ import { requestApplyHost } from '../../api/auth.ts';
 import axios from 'axios';
 import { X, Building } from 'lucide-react';
 import { decodeJwtPayload } from '../../api/jwt.ts';
+import { getAccessToken, setAccessToken } from '../../api/session.ts';
 
 export function HostApplyBanner() {
     const [userRole, setUserRole] = useState<string | null>(null);
@@ -12,7 +13,7 @@ export function HostApplyBanner() {
     const [errorMessage, setErrorMessage] = useState('');
 
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (token) {
             try {
                 const decodedPayload = decodeJwtPayload(token);
@@ -43,7 +44,7 @@ export function HostApplyBanner() {
 
         try {
             const data = await requestApplyHost(businessNo.trim());
-            localStorage.setItem('accessToken', data.token);
+            setAccessToken(data.token);
             alert('숙소 관리자 신청이 완료되었습니다! 파트너 권한으로 전환됩니다.');
             setIsModalOpen(false);
             window.location.reload();

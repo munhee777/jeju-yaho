@@ -1,5 +1,6 @@
 package org.example.hotelbooking.domain.member.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 
 public class AuthDto {
@@ -21,6 +22,7 @@ public class AuthDto {
     @Getter
     public static class TokenResponse {
         private String token; // Access Token
+        @JsonIgnore // HttpOnly 쿠키로만 내려준다. 본문에 담으면 스크립트가 읽을 수 있다
         private String refreshToken;
 
         public TokenResponse(String token, String refreshToken) {

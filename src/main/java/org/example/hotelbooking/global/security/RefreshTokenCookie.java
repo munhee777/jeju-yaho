@@ -11,11 +11,20 @@ public final class RefreshTokenCookie {
     }
 
     public static String of(String refreshToken) {
-        return ResponseCookie.from("refreshToken", refreshToken)
+        return build(refreshToken, Duration.ofDays(7));
+    }
+
+    /** 브라우저의 쿠키를 지운다. (로그아웃 · 탈퇴) */
+    public static String expired() {
+        return build("", Duration.ZERO);
+    }
+
+    private static String build(String value, Duration maxAge) {
+        return ResponseCookie.from("refreshToken", value)
                 .httpOnly(true)
                 .secure(false) // HTTPS 적용 시 true로 변경
                 .path("/")
-                .maxAge(Duration.ofDays(7))
+                .maxAge(maxAge)
                 .sameSite("Lax")
                 .build()
                 .toString();

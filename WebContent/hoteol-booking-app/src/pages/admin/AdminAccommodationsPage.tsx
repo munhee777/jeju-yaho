@@ -6,6 +6,7 @@ import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { PendingAccommodationCard} from "../../components/admim/PendingAccommodationCard.tsx";
 import { AdminRejectModal} from "../../components/admim/AdminRejectModal.tsx";
+import { getAccessToken } from '../../api/session.ts';
 
 export interface PendingAccommodationItem {
     contentId: string;
@@ -42,7 +43,7 @@ export function AdminAccommodationsPage() {
     const [rejectTarget, setRejectTarget] = useState<PendingAccommodationItem | null>(null);
 
     const loadPendingAccommodations = () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('관리자 로그인이 필요합니다.');
             navigate('/login');
@@ -85,7 +86,7 @@ export function AdminAccommodationsPage() {
         );
         if (!ok) return;
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         setProcessingId(item.contentId);
 
         try {
@@ -104,7 +105,7 @@ export function AdminAccommodationsPage() {
     };
 
     const handleConfirmReject = async (contentId: string, rejectReason: string) => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         setProcessingId(contentId);
 
         try {

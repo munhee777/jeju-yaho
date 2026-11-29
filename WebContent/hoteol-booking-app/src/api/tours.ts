@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getAccessToken } from './session';
 
 export interface TourSummary {
     contentId: string;
@@ -49,7 +50,7 @@ export async function fetchTourDetail(contentId: string): Promise<TourDetail> {
 }
 
 export async function toggleTourLike(contentId: string): Promise<{ liked: boolean; message: string }> {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const res = await axios.post<{ liked: boolean; message: string }>(
         `/api/v1/tours/likes/${contentId}`,
         {},
@@ -59,7 +60,7 @@ export async function toggleTourLike(contentId: string): Promise<{ liked: boolea
 }
 
 export async function fetchMyTourWishlist(): Promise<TourSummary[]> {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const res = await axios.get<TourSummary[]>('/api/v1/tours/likes/my', {
         headers: { Authorization: `Bearer ${token}` }
     });

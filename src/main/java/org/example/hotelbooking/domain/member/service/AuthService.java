@@ -116,6 +116,17 @@ public class AuthService {
 
         return new AuthDto.TokenResponse(newAccessToken, refreshToken);
     }
+    // 로그아웃: 저장된 토큰과 같을 때만 폐기한다 (이미 다시 로그인해 교체된 예전 쿠키로는 지우지 않음)
+    public void logout(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank() || !jwtTokenProvider.validateToken(refreshToken)) {
+            return;
+        }
+        String key = "RT:" + jwtTokenProvider.getUserEmail(refreshToken);
+        if (refreshToken.equals(redisTemplate.opsForValue().get(key))) {
+            redisTemplate.delete(key);
+        }
+    }
+
     // 유저에서 숙소관리자 신청 후 숙소관리자(ROLE_HOST) 권한 부여 로직
     @Transactional
     public AuthDto.TokenResponse upgradeToHost(String email, String businessNo) {

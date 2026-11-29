@@ -18,6 +18,7 @@ import { KakaoTourMap } from '../../components/tour/KakaoTourMap.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { DetailPhotoGallery } from '../../components/common/DetailPhotoGallery.tsx';
 import { LocationMapPopupModal} from "../../components/common/LocationMapPopupModal.tsx";
+import { authFetch, getAccessToken } from '../../api/session.ts';
 
 function cleanHtmlText(text?: string): string {
     if (!text) return '';
@@ -55,9 +56,9 @@ export function TourDetailPage() {
     }, [contentId, navigate]);
 
     useEffect(() => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (token && contentId) {
-            fetch(`/api/v1/tours/likes/${contentId}/status`, {
+            authFetch(`/api/v1/tours/likes/${contentId}/status`, {
                 headers: { Authorization: `Bearer ${token}` }
             })
                 .then((res) => (res.ok ? res.json() : false))
@@ -67,7 +68,7 @@ export function TourDetailPage() {
     }, [contentId]);
 
     const handleToggleLike = async () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 기능입니다.');
             navigate('/login');

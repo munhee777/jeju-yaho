@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Footer } from '../../components/common/Footer.tsx';
 import { decodeJwtPayload } from '../../api/jwt.ts';
+import { getAccessToken, setAccessToken } from '../../api/session.ts';
 
 const DEFAULT_NICKNAME = '카카오 사용자';
 const MAX_BYTES = 50; // 서버 이름 컬럼 크기
@@ -19,7 +20,7 @@ function nameFromToken(token: string): string {
 
 export function NicknameSetupPage() {
     const navigate = useNavigate();
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const [nickname, setNickname] = useState(() => (token ? nameFromToken(token) : ''));
     const [saving, setSaving] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
@@ -47,7 +48,7 @@ export function NicknameSetupPage() {
                 { name },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
-            localStorage.setItem('accessToken', data.token); // 바뀐 이름이 담긴 새 토큰
+            setAccessToken(data.token); // 바뀐 이름이 담긴 새 토큰
             navigate('/', { replace: true });
         } catch {
             setErrorMessage('닉네임 저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');

@@ -7,6 +7,7 @@ import { money } from '../../data/stays.ts';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { decodeJwtPayload } from '../../api/jwt.ts';
+import { getAccessToken } from '../../api/session.ts';
 
 interface ReservationState {
     roomId: number;
@@ -47,7 +48,7 @@ export function ReservationPage() {
             return;
         }
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요합니다.');
             navigate('/login');
@@ -125,7 +126,7 @@ export function ReservationPage() {
         const paymentWidget = paymentWidgetRef.current;
         try {
             // 1. 결제창을 열기 전에 서버가 재고를 선점하고 주문번호/금액을 발급한다.
-            const token = localStorage.getItem('accessToken');
+            const token = getAccessToken();
             const { data: order } = await axios.post<{ orderId: string; amount: number }>(
                 '/api/v1/payments/prepare',
                 { roomId: roomState.roomId, checkInDate, checkOutDate },

@@ -5,6 +5,7 @@ import { fetchHostReviews, type ReviewItem } from '../../api/reviews.ts';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { HostReviewCard} from "../../components/host/HostReviewCard.tsx";
+import { getAccessToken } from '../../api/session.ts';
 
 export function HostReviewsPage() {
     const navigate = useNavigate();
@@ -16,7 +17,7 @@ export function HostReviewsPage() {
     const [searchKeyword, setSearchKeyword] = useState('');
 
     const loadReviews = () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요합니다.');
             navigate('/login');

@@ -6,6 +6,7 @@ import { Footer } from '../../components/common/Footer.tsx';
 import { TourMapModal } from '../../components/tour/TourMapModal.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { TourWishlistCard} from "../../components/tour/TourWishlistCard.tsx";
+import { getAccessToken } from '../../api/session.ts';
 
 export function TourWishlistPage() {
     const navigate = useNavigate();
@@ -26,7 +27,7 @@ export function TourWishlistPage() {
     }, [isMapOpen]);
 
     const loadTourWishlist = () => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 페이지입니다.');
             navigate('/login');

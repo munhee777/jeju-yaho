@@ -11,6 +11,7 @@ import {
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { HostRoomManager } from '../../components/host/HostRoomManager.tsx';
+import { getAccessToken } from '../../api/session.ts';
 
 declare const window: typeof globalThis & {
     kakao: any;
@@ -109,7 +110,7 @@ export function HostAccommodationPage() {
     }, []);
 
     const fetchMyAccommodationList = async (targetId?: string) => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             setInitialLoading(false);
             return;
@@ -235,7 +236,7 @@ export function HostAccommodationPage() {
         }
 
         setLoading(true);
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
 
         const payload = {
             title,
@@ -282,7 +283,7 @@ export function HostAccommodationPage() {
         if (!selectedContentId) return;
         if (!window.confirm('정말 이 숙소를 삭제하시겠습니까? 등록된 객실 정보도 함께 삭제됩니다.')) return;
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         try {
             await axios.delete(`/api/v1/accommodations/${selectedContentId}`, {
                 headers: { Authorization: `Bearer ${token}` }

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getAccessToken } from './session';
 
 export interface SignupPayload {
     email: string;
@@ -14,7 +15,6 @@ export interface LoginPayload {
 
 export interface TokenResponse {
     token: string;
-    refreshToken: string;
 }
 
 // 회원가입
@@ -43,7 +43,7 @@ export const KAKAO_AUTH_URL = `https://kauth.kakao.com/oauth/authorize?client_id
 
 // ⭐️ [누락되었던 부분 추가] 숙소 관리자(호스트) 신청 API
 export const requestApplyHost = async (businessNo: string): Promise<TokenResponse> => {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const response = await axios.post<TokenResponse>(
         '/api/v1/auth/apply-host',
         { businessNo },

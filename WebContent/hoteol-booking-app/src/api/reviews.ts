@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getAccessToken } from './session';
 
 export interface ReviewItem {
     reviewId: number;
@@ -19,7 +20,7 @@ export async function fetchStayReviews(contentId: string): Promise<ReviewItem[]>
 }
 
 export async function createStayReview(payload: { reservationId: number; rating: number; content: string }) {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const res = await axios.post('/api/v1/reviews', payload, {
         headers: { Authorization: `Bearer ${token}` }
     });
@@ -27,7 +28,7 @@ export async function createStayReview(payload: { reservationId: number; rating:
 }
 
 export async function fetchHostReviews(): Promise<ReviewItem[]> {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const res = await axios.get<ReviewItem[]>('/api/v1/reviews/host', {
         headers: { Authorization: `Bearer ${token}` }
     });
@@ -35,7 +36,7 @@ export async function fetchHostReviews(): Promise<ReviewItem[]> {
 }
 
 export async function saveReviewReply(reviewId: number, reply: string) {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const res = await axios.post(`/api/v1/reviews/${reviewId}/reply`, { reply }, {
         headers: { Authorization: `Bearer ${token}` }
     });
@@ -43,7 +44,7 @@ export async function saveReviewReply(reviewId: number, reply: string) {
 }
 
 export async function deleteReviewReply(reviewId: number) {
-    const token = localStorage.getItem('accessToken');
+    const token = getAccessToken();
     const res = await axios.delete(`/api/v1/reviews/${reviewId}/reply`, {
         headers: { Authorization: `Bearer ${token}` }
     });

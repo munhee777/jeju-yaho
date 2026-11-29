@@ -52,12 +52,12 @@ public class AuthController {
             KakaoAuthService.LoginResult result = kakaoAuthService.kakaoLogin(code);
             AuthDto.TokenResponse tokens = result.tokens();
 
-            // Refresh Token은 HttpOnly 쿠키로, 리다이렉트 URL에는 accessToken만 넘김
+            // 토큰은 주소에 싣지 않는다(방문 기록·서버 로그에 남음). 프론트가 이 쿠키로 액세스 토큰을 발급받는다
             headers.add(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken()));
             String nicknameParam = result.needsNickname() ? "&setNickname=true" : "";
-            headers.setLocation(URI.create(appDomain + "/oauth/callback?token=" + tokens.getToken() + nicknameParam));
+            headers.setLocation(URI.create(appDomain + "/oauth/callback?login=success" + nicknameParam));
         } catch (Exception e) {
-            // 브라우저가 직접 여는 주소라 JSON 대신 프론트로 돌려보낸다 (토큰이 없으면 실패 안내 후 로그인 화면)
+            // 브라우저가 직접 여는 주소라 JSON 대신 프론트로 돌려보낸다 (login=success가 없으면 실패 안내 후 로그인 화면)
             log.error("카카오 로그인 실패", e);
             headers.setLocation(URI.create(appDomain + "/oauth/callback"));
         }
@@ -75,6 +75,14 @@ public class AuthController {
 
         AuthDto.TokenResponse newTokens = authService.reissueToken(refreshToken);
         return ResponseEntity.ok(newTokens);
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@CookieValue(value = "refreshToken", required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired())
+                .build();
     }
 
     @PostMapping("/apply-host")

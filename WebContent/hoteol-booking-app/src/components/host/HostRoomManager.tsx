@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { BedDouble, Plus, Edit3, Trash2 } from 'lucide-react';
+import { getAccessToken } from '../../api/session.ts';
 
 export interface RoomItem {
     roomId: number;
@@ -76,7 +77,7 @@ export function HostRoomManager({ contentId, fallbackImage }: HostRoomManagerPro
         e.preventDefault();
         if (!contentId) return;
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         const imageUrls = roomImageUrlsText
             .split(/[\n,]/)
             .map((u) => u.trim())
@@ -117,7 +118,7 @@ export function HostRoomManager({ contentId, fallbackImage }: HostRoomManagerPro
     const handleDeleteRoom = async (roomId: number) => {
         if (!window.confirm('이 객실을 삭제하시겠습니까?')) return;
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         try {
             await axios.delete(`/api/v1/accommodations/rooms/${roomId}`, {
                 headers: { Authorization: `Bearer ${token}` }

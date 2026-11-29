@@ -7,6 +7,7 @@ import { StayCard } from '../../components/stay/StayCard.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { WishlistDateFilterBar} from "../../components/stay/WishlistDateFilterBar.tsx";
 import type { Stay } from '../../types/stay.ts';
+import { getAccessToken } from '../../api/session.ts';
 
 export function WishlistPage() {
     const navigate = useNavigate();
@@ -22,7 +23,7 @@ export function WishlistPage() {
     const [removingIds, setRemovingIds] = useState<Set<string>>(new Set());
 
     const loadWishlist = (targetIn?: string, targetOut?: string, targetGuests?: number) => {
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 페이지입니다.');
             navigate('/login');

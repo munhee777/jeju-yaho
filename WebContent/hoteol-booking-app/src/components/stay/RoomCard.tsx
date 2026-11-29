@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BedDouble, User, Image as ImageIcon, ImageOff } from 'lucide-react';
 import { money } from '../../data/stays.ts'
+import { getAccessToken } from '../../api/session.ts';
 
 export interface RoomDto {
     roomId: number;
@@ -42,7 +43,7 @@ export function RoomCard({
     const handleReserveClick = () => {
         if (isSoldOut) return;
 
-        const token = localStorage.getItem('accessToken');
+        const token = getAccessToken();
         if (!token) {
             alert('로그인이 필요한 서비스입니다.');
             navigate('/login');

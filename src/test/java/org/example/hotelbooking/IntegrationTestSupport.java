@@ -34,6 +34,9 @@ public abstract class IntegrationTestSupport {
         registry.add("spring.datasource.url", ORACLE::getJdbcUrl);
         registry.add("spring.datasource.username", ORACLE::getUsername);
         registry.add("spring.datasource.password", ORACLE::getPassword);
+        // 테스트 설정마다 컨텍스트(커넥션 풀)가 캐시에 남으므로, 쉬는 커넥션을 쥐고 있지 않게 해 Oracle 접속 한도를 넘지 않는다
+        registry.add("spring.datasource.hikari.minimum-idle", () -> 2);
+        registry.add("spring.datasource.hikari.idle-timeout", () -> 10_000);
         // RedissonConfig가 이 속성을 직접 읽으므로 ServiceConnection 대신 속성으로 넣는다
         registry.add("spring.data.redis.host", REDIS::getHost);
         registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
