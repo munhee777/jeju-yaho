@@ -66,10 +66,12 @@ public class ReservationLockFacade {
         // 객실 고유 ID를 기반으로 락 키 생성 (해당 객실에 대해서만 줄을 세움)
         RLock lock = redissonClient.getLock("room_lock:" + roomId);
 
+        boolean locked = false;
         try {
             // 최대 5초 대기. 유지 시간(leaseTime)은 지정하지 않는다:
             // Redisson watchdog이 작업이 끝날 때까지 락을 자동 연장하고, 서버가 죽으면 약 30초 후 만료된다.
-            if (!lock.tryLock(5, TimeUnit.SECONDS)) {
+            locked = lock.tryLock(5, TimeUnit.SECONDS);
+            if (!locked) {
                 log.warn("{} 락 획득 실패 - roomId: {}", action, roomId);
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "현재 처리량이 많아 지연되고 있습니다. 잠시 후 다시 시도해주세요.");
             }
@@ -81,9 +83,19 @@ public class ReservationLockFacade {
             throw new RuntimeException(action + " 처리 중 시스템 오류가 발생했습니다.");
         } finally {
             // 로직이 끝나면 반드시 락 반납
-            if (lock.isHeldByCurrentThread()) {
-                lock.unlock();
+            if (locked) {
+                unlockQuietly(lock, roomId, action);
             }
+        }
+    }
+
+    // 이 시점에는 DB 커밋이 끝났으므로, 해제 오류가 결과를 실패로 바꾸면 안 된다 (결제 확정이면 자동 환불까지 실행된다).
+    // unlock()은 실패해도 watchdog 연장을 멈추므로 남은 락은 만료된다. 보유 여부를 먼저 조회하면 그 호출이 실패할 때 unlock을 건너뛴다.
+    private void unlockQuietly(RLock lock, Long roomId, String action) {
+        try {
+            lock.unlock();
+        } catch (RuntimeException e) {
+            log.warn("{} 락 해제 실패 - 만료되면 풀립니다. roomId: {}", action, roomId, e);
         }
     }
 }
