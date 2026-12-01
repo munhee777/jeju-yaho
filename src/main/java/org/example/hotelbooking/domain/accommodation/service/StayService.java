@@ -39,7 +39,9 @@ public class StayService {
     // 화면용 목록. 소개글 전문은 응답 대부분을 차지해, 화면에 보이는 만큼만 담아 캐싱한다. (전문은 상세 조회)
     @Cacheable(
             value = "stayListCache",
-            key = "{#region, #type, #query, #checkIn, #checkOut, #guests}"
+            key = "{#region, #type, #query, #checkIn, #checkOut, #guests}",
+            // 예약 때마다 캐시를 비우므로, 직후 몰린 요청이 각자 DB를 읽어 예약과 함께 쓰는 커넥션 풀을 채우지 않게 한 요청만 읽는다
+            sync = true
     )
     public List<StayResponseDto> getStays(String region, String type, String query, LocalDate checkIn, LocalDate checkOut, Integer guests) {
         List<StayResponseDto> stays = searchWithFullOverview(region, type, query, checkIn, checkOut, guests);

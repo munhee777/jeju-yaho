@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.BatchStrategies;
+import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -53,10 +54,15 @@ public class RedissonConfig {
         RedisCacheWriter cacheWriter = RedisCacheWriter.nonLockingRedisCacheWriter(
                 redisConnectionFactory, BatchStrategies.scan(1000));
 
-        return RedisCacheManager.builder(cacheWriter)
-                .cacheDefaults(redisCacheConfiguration)
-                // 캐시 삭제를 트랜잭션 커밋 이후로 미뤄, 커밋 전 데이터가 다시 캐싱되는 것을 막는다
-                .transactionAware()
-                .build();
+        RedisCacheManager cacheManager = new RedisCacheManager(cacheWriter, redisCacheConfiguration) {
+            @Override
+            protected RedisCache createRedisCache(String name, RedisCacheConfiguration configuration) {
+                return new SingleLoadRedisCache(name, cacheWriter,
+                        configuration != null ? configuration : redisCacheConfiguration);
+            }
+        };
+        // 캐시 삭제를 트랜잭션 커밋 이후로 미뤄, 커밋 전 데이터가 다시 캐싱되는 것을 막는다
+        cacheManager.setTransactionAware(true);
+        return cacheManager;
     }
 }
