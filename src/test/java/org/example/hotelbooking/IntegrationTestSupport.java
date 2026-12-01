@@ -34,6 +34,18 @@ public abstract class IntegrationTestSupport {
         REDIS.start();
     }
 
+    // 부하 테스트는 LOAD_REDIS_PORT로 이 컴퓨터에서 직접 실행한 Redis를 쓴다.
+    // Docker Desktop(macOS)의 포트 전달은 대량의 캐시 응답을 보내는 중에 수십 초씩 멈춰 측정을 망친다.
+    private static final String LOAD_REDIS_PORT = System.getenv("LOAD_REDIS_PORT");
+
+    static String redisHost() {
+        return LOAD_REDIS_PORT == null ? REDIS.getHost() : "127.0.0.1";
+    }
+
+    static int redisPort() {
+        return LOAD_REDIS_PORT == null ? REDIS.getMappedPort(6379) : Integer.parseInt(LOAD_REDIS_PORT);
+    }
+
     @DynamicPropertySource
     static void containerProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", ORACLE::getJdbcUrl);
@@ -49,7 +61,7 @@ public abstract class IntegrationTestSupport {
             registry.add(key, () -> "test-value");
         }
         // RedissonConfig가 이 속성을 직접 읽으므로 ServiceConnection 대신 속성으로 넣는다
-        registry.add("spring.data.redis.host", REDIS::getHost);
-        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("spring.data.redis.host", IntegrationTestSupport::redisHost);
+        registry.add("spring.data.redis.port", IntegrationTestSupport::redisPort);
     }
 }
