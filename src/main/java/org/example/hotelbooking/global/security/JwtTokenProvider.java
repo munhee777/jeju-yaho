@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.security.Key;
 import java.util.Date;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -45,12 +46,37 @@ public class JwtTokenProvider {
         Date now = new Date();
         Date validity = new Date(now.getTime() + 604800000L); // 7일
 
+        return refreshToken(email, UUID.randomUUID().toString(), validity);
+    }
+
+    // 재발급용: 같은 로그인(sid)과 같은 만료 시각을 가진 새 토큰
+    public String rotateRefreshToken(String oldToken) {
+        Claims claims = claims(oldToken);
+        String sid = claims.get("sid", String.class);
+        return refreshToken(claims.getSubject(), sid != null ? sid : UUID.randomUUID().toString(), claims.getExpiration());
+    }
+
+    private String refreshToken(String email, String sessionId, Date validity) {
         return Jwts.builder()
                 .setSubject(email)
-                .setIssuedAt(now)
+                .setId(UUID.randomUUID().toString()) // 같은 초에 만들어도 서로 다른 토큰이 되게 한다
+                .claim("sid", sessionId)
+                .setIssuedAt(new Date())
                 .setExpiration(validity)
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
+    }
+
+    public String getSessionId(String token) {
+        return claims(token).get("sid", String.class);
+    }
+
+    public Date getExpiration(String token) {
+        return claims(token).getExpiration();
+    }
+
+    private Claims claims(String token) {
+        return Jwts.parserBuilder().setSigningKey(key).build().parseClaimsJws(token).getBody();
     }
     // 💡 2. 토큰 유효성 검증 (API 요청이 올 때마다 진짜 출입증인지 확인)
     public boolean validateToken(String token) {

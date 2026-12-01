@@ -72,14 +72,16 @@ export function MyReservationsPage() {
         loadMyReservations();
     }, []);
 
-    const getReservationCategory = (item: MyReservationItem): 'UPCOMING' | 'PAST' | 'CANCELED' => {
+    const getReservationCategory = (item: MyReservationItem): 'CHECKING' | 'UPCOMING' | 'PAST' | 'CANCELED' => {
+        // 결제 결과를 확인 중이거나 환불 중인 예약은 확정이 아니므로 취소·리뷰 버튼을 보이지 않는다 (전체 탭에만 표시)
+        if (item.status === 'PENDING' || item.status === 'REFUND_REQUIRED') return 'CHECKING';
         if (item.status === 'CANCELED') return 'CANCELED';
         if (item.checkOutDate > todayStr) return 'UPCOMING';
         return 'PAST';
     };
 
     const counts = useMemo(() => {
-        const result = { ALL: reservations.length, UPCOMING: 0, PAST: 0, CANCELED: 0 };
+        const result = { ALL: reservations.length, CHECKING: 0, UPCOMING: 0, PAST: 0, CANCELED: 0 };
         reservations.forEach((r) => {
             const cat = getReservationCategory(r);
             result[cat]++;

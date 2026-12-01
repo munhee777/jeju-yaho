@@ -77,7 +77,11 @@ public class AuthController {
         }
 
         AuthDto.TokenResponse newTokens = authService.reissueToken(refreshToken);
-        return ResponseEntity.ok(newTokens);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (newTokens.getRefreshToken() != null) {
+            response.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(newTokens.getRefreshToken()));
+        }
+        return response.body(newTokens);
     }
 
     @PostMapping("/logout")

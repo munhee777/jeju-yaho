@@ -54,7 +54,75 @@ class AuthSessionTest extends IntegrationTestSupport {
         assertThat(response.body()).doesNotContain("refreshToken");
         cookie = setCookie(response).split(";")[0];
         accessToken = response.body().split("\"token\":\"")[1].split("\"")[0];
+        var refreshed = refresh();
+        assertThat(refreshed.statusCode()).isEqualTo(200);
+        refreshed.headers().firstValue("set-cookie").ifPresent(value -> {
+            previousCookie = cookie;
+            cookie = value.split(";")[0]; // 브라우저처럼 새 쿠키로 바꾼다
+        });
+    }
+
+    private String previousCookie;
+
+    @Test
+    @DisplayName("재발급할 때 리프레시 토큰을 바꾸고, 동시에 온 직전 토큰은 잠시 받아 준다")
+    void refreshRotatesToken() throws Exception {
+        assertThat(previousCookie).as("재발급 때 새 쿠키").isNotNull().isNotEqualTo(cookie);
+
+        var sameTimeTab = send("POST", "/api/v1/auth/refresh", "", previousCookie, null);
+
+        assertThat(sameTimeTab.statusCode()).isEqualTo(200);
+        assertThat(sameTimeTab.headers().firstValue("set-cookie")).as("새 쿠키를 덮어쓰지 않는다").isEmpty();
         assertThat(refresh().statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("유예 시간이 지난 예전 토큰이 다시 쓰이면 그 로그인 전체를 폐기한다")
+    void reusedOldTokenRevokesSession() throws Exception {
+        assertThat(previousCookie).isNotNull();
+        redis.delete("RT_PREV:" + email); // 유예 시간이 지난 상황
+
+        assertThat(send("POST", "/api/v1/auth/refresh", "", previousCookie, null).statusCode()).isNotEqualTo(200);
+        assertThat(refresh().statusCode()).isNotEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("다시 로그인한 뒤 예전 로그인의 토큰이 와도 새 로그인은 유지된다")
+    void oldLoginCannotRevokeNewLogin() throws Exception {
+        String oldLogin = cookie;
+        var relogin = send("POST", "/api/v1/auth/login",
+                "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}", null, null);
+        cookie = setCookie(relogin).split(";")[0];
+
+        assertThat(send("POST", "/api/v1/auth/refresh", "", oldLogin, null).statusCode()).isNotEqualTo(200);
+        assertThat(send("POST", "/api/v1/auth/refresh", "", previousCookie, null).statusCode()).isNotEqualTo(200);
+        assertThat(refresh().statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("로그아웃하면 직전 토큰도 유예 없이 거절한다")
+    void logoutRevokesPreviousToken() throws Exception {
+        send("POST", "/api/v1/auth/logout", "", cookie, null);
+
+        assertThat(send("POST", "/api/v1/auth/refresh", "", previousCookie == null ? cookie : previousCookie, null)
+                .statusCode()).isNotEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("내부 프록시가 전달한 접속 IP로 로그인 시도를 구분한다")
+    void clientAddressForwardedByLocalProxy() throws Exception {
+        String wrong = "{\"email\":\"" + email + "\",\"password\":\"wrong\"}";
+        String right = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+        for (int i = 0; i < 5; i++) loginFrom("203.0.113.5", wrong);
+
+        assertThat(loginFrom("203.0.113.5", right).statusCode()).isNotEqualTo(200);
+        assertThat(loginFrom("203.0.113.9", right).statusCode()).isEqualTo(200);
+    }
+
+    private HttpResponse<String> loginFrom(String clientIp, String body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json").header("X-Forwarded-For", clientIp)
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test

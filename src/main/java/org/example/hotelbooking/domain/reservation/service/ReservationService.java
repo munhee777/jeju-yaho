@@ -128,6 +128,30 @@ public class ReservationService {
         return reservation.getStatus();
     }
 
+    @Transactional
+    public void markRefundRequired(String orderId) {
+        lockedByOrderId(orderId).requireRefund();
+    }
+
+    @Transactional
+    public void markRefunded(String orderId) {
+        lockedByOrderId(orderId).refunded();
+    }
+
+    // 웹훅으로 알림을 받은 주문 중 아직 결제 결과를 반영하지 않은 것
+    @Transactional(readOnly = true)
+    public Optional<Reservation> findAwaitingPayment(String orderId) {
+        return reservationRepository.findByOrderId(orderId)
+                .filter(r -> Reservation.PENDING.equals(r.getStatus()) && r.getPaymentKey() != null);
+    }
+
+    private Reservation lockedByOrderId(String orderId) {
+        Reservation reservation = reservationRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
+        lockForUpdate(reservation);
+        return reservation;
+    }
+
     // 💡 2단계: 토스 결제 승인이 끝난 PENDING 예약을 확정한다. 안내 메일은 저장이 끝난 뒤 보낸다.
     @Transactional
     public void confirmPending(String orderId, String paymentKey) {

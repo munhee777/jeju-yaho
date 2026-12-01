@@ -25,6 +25,15 @@ public class PaymentController {
         return ResponseEntity.ok(Map.of("clientKey", tossPaymentService.getTossClientKey()));
     }
 
+    // 토스 결제 상태 웹훅 (개발자센터에 이 주소를 등록한다). 로그인 없이 호출된다
+    @PostMapping("/webhook")
+    public ResponseEntity<Void> webhook(@RequestBody Map<String, Object> event) {
+        if (event.get("data") instanceof Map<?, ?> data && data.get("orderId") instanceof String orderId) {
+            paymentService.settleNotified(orderId);
+        }
+        return ResponseEntity.ok().build();
+    }
+
     // 결제창을 열기 전에 호출: 재고 선점 + 서버가 발급한 orderId / 결제 금액 반환
     @PostMapping("/prepare")
     public ResponseEntity<?> prepare(

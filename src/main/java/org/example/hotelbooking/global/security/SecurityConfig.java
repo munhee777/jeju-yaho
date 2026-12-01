@@ -73,6 +73,9 @@ public class SecurityConfig {
                         // 토스페이먼츠 클라이언트 키 조회 허용
                         .requestMatchers("/api/v1/payments/client-key").permitAll()
 
+                        // 토스 웹훅 (본문을 믿지 않고 결제를 직접 조회한다)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook").permitAll()
+
                         // 숙소 리뷰 조회 허용
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/reviews/stays/**").permitAll()
 

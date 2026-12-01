@@ -3,6 +3,8 @@ package org.example.hotelbooking;
 import org.example.hotelbooking.domain.member.entity.Member;
 import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.member.repository.RoleRepository;
+import org.example.hotelbooking.domain.member.service.MemberService;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,8 @@ class LoginAttemptLimitTest extends IntegrationTestSupport {
     @Autowired MemberRepository members;
     @Autowired RoleRepository roles;
     @MockitoSpyBean PasswordEncoder encoder;
+    @Autowired StringRedisTemplate redis;
+    @Autowired MemberService memberService;
 
     private final String password = UUID.randomUUID().toString();
     private String email;
@@ -82,6 +86,38 @@ class LoginAttemptLimitTest extends IntegrationTestSupport {
         assertThat(login("10.0.0.2", password)).contains("\"token\"");
 
         assertThat(login("10.0.0.2", "wrong")).contains("(1/5)");
+    }
+
+    @Test
+    @DisplayName("IP를 바꿔 가며 틀려도 계정당 20번까지만 비밀번호를 확인한다")
+    void rotatingAddressesAreLimited() throws Exception {
+        for (int i = 1; i <= 30; i++) login("10.1.0." + i, "wrong");
+
+        long checked = mockingDetails(encoder).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("matches")).count();
+        assertThat(checked).as("비밀번호를 확인한 횟수").isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("계정이 공격받아도 전에 로그인한 IP의 본인은 로그인할 수 있고, 처음 보는 IP는 막힌다")
+    void ownerAtKnownAddressIsNotLockedOut() throws Exception {
+        assertThat(login("10.2.0.7", password)).contains("\"token\"");
+        for (int i = 1; i <= 25; i++) login("10.2.1." + i, "wrong");
+
+        assertThat(login("10.2.0.7", password)).contains("\"token\"");
+        assertThat(login("10.2.0.8", password)).contains("비밀번호를 재설정");
+    }
+
+    @Test
+    @DisplayName("비밀번호를 재설정하면 계정 전체 제한이 풀린다")
+    void passwordResetClearsAccountLimit() throws Exception {
+        for (int i = 1; i <= 25; i++) login("10.3.0." + i, "wrong");
+        String newPassword = UUID.randomUUID().toString();
+        redis.opsForValue().set("PWD_RESET_VERIFIED:" + email, "true");
+
+        memberService.resetPassword(email, newPassword);
+
+        assertThat(login("10.3.9.9", newPassword)).contains("\"token\"");
     }
 
     private String login(String ip, String attempt) throws Exception {

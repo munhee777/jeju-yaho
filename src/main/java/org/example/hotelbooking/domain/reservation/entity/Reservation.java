@@ -18,6 +18,8 @@ public class Reservation {
     public static final String COMPLETED = "COMPLETED";
     public static final String CANCELED = "CANCELED";
     public static final String EXPIRED = "EXPIRED";
+    // 승인된 결제인데 예약을 확정할 수 없어 환불해야 하는 상태. 환불에 성공하면 EXPIRED가 된다
+    public static final String REFUND_REQUIRED = "REFUND_REQUIRED";
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "RESERVATION_ID")
@@ -105,6 +107,20 @@ public class Reservation {
             throw new IllegalStateException("결제 대기 중인 예약만 해제할 수 있습니다. status=" + this.status);
         }
         this.status = EXPIRED;
+    }
+
+    // 선점이 해제된 예약의 승인된 결제: 환불에 성공할 때까지 남겨 둔다 (프로세스가 중단돼도 다시 시도할 수 있게)
+    public void requireRefund() {
+        if (!EXPIRED.equals(this.status) && !REFUND_REQUIRED.equals(this.status)) {
+            throw new IllegalStateException("해제된 예약만 환불 대상이 됩니다. status=" + this.status);
+        }
+        this.status = REFUND_REQUIRED;
+    }
+
+    public void refunded() {
+        if (REFUND_REQUIRED.equals(this.status)) {
+            this.status = EXPIRED;
+        }
     }
 
     // 💡 예약 취소 로직

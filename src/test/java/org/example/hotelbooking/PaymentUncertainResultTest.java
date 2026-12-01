@@ -23,6 +23,11 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import jakarta.servlet.Filter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.concurrent.CompletableFuture;
@@ -78,6 +83,8 @@ class PaymentUncertainResultTest extends IntegrationTestSupport {
     @Autowired RedissonClient redisson;
     @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean MailService mailService;
+    @Autowired ReservationService reservations;
+    @Autowired WebApplicationContext context;
     private final AtomicInteger refunds = new AtomicInteger();
 
     private Long roomId;
@@ -345,6 +352,141 @@ class PaymentUncertainResultTest extends IntegrationTestSupport {
         scheduler.releaseExpiredPendingReservations();
 
         assertState("PENDING", 4);
+    }
+
+    @Test
+    @DisplayName("자동 환불이 실패하면 환불 필요 상태로 남기고, 스케줄러가 성공할 때까지 다시 시도한다")
+    void failedRefundIsRetried() {
+        releaseWhileApproving();
+        refundReturns(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        assertStatus(confirmOrder(), HttpStatus.INTERNAL_SERVER_ERROR);
+        assertState("REFUND_REQUIRED", 5);
+
+        scheduler.releaseExpiredPendingReservations(); // 아직 토스가 실패
+        assertState("REFUND_REQUIRED", 5);
+        assertThat(adminAlerts()).as("같은 건의 알림은 한 번").isEqualTo(1);
+
+        toss.reset();
+        refundReturns(HttpStatus.OK);
+        scheduler.releaseExpiredPendingReservations();
+
+        assertState("EXPIRED", 5);
+        assertThat(refunds.get()).as("환불 시도 수").isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("만료가 지났는데도 결제를 확인하지 못하면 관리자에게 한 번 알린다")
+    void stuckPaymentAlertsAdminOnce() {
+        confirmReturns(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_PAYMENT_ERROR");
+        lookupFails();
+        confirmOrder();
+
+        expireAndRunScheduler();
+        scheduler.releaseExpiredPendingReservations();
+
+        assertState("PENDING", 4);
+        assertThat(adminAlerts()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("결제 확인 중이거나 환불이 필요한 예약은 내 예약 목록에 보이고, 결제 전 선점은 보이지 않는다")
+    void pendingPaymentIsVisibleToGuest() {
+        assertThat(reservations.getMyReservations(member.getEmail())).isEmpty();
+
+        confirmReturns(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_PAYMENT_ERROR");
+        lookupFails();
+        confirmOrder();
+
+        assertThat(reservations.getMyReservations(member.getEmail()))
+                .extracting(r -> r.getStatus()).containsExactly("PENDING");
+    }
+
+    @Test
+    @DisplayName("결제 웹훅을 받으면 결제를 조회해 바로 확정한다")
+    void webhookSettlesPayment() throws Exception {
+        confirmReturns(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_PAYMENT_ERROR");
+        lookupFails();
+        confirmOrder();
+        toss.reset();
+        lookupReturns("DONE", orderId, 10_000);
+
+        assertThat(webhook("DONE")).isEqualTo(200);
+
+        assertState("COMPLETED", 4);
+    }
+
+    @Test
+    @DisplayName("웹훅 본문이 결제 완료라고 해도, 조회 결과가 아니면 확정하지 않는다")
+    void webhookBodyIsNotTrusted() throws Exception {
+        confirmReturns(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_PAYMENT_ERROR");
+        lookupFails();
+        confirmOrder();
+        toss.reset();
+        lookupReturns("IN_PROGRESS", orderId, 10_000);
+
+        assertThat(webhook("DONE")).isEqualTo(200);
+
+        assertState("PENDING", 4);
+    }
+
+    @Test
+    @DisplayName("다른 서버가 예약을 정리하는 중이면 스케줄러는 건너뛴다")
+    void schedulerRunsOnOneServerAtATime() throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        CompletableFuture<Void> otherServer = CompletableFuture.runAsync(() -> {
+            RLock lock = redisson.getLock("scheduler:pending-reservations");
+            lock.lock();
+            try {
+                locked.countDown();
+                done.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            } finally {
+                lock.unlock();
+            }
+        });
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            expireAndRunScheduler();
+            assertState("PENDING", 4);
+        } finally {
+            done.countDown();
+            otherServer.get(10, TimeUnit.SECONDS);
+        }
+
+        scheduler.releaseExpiredPendingReservations();
+        assertState("EXPIRED", 5);
+    }
+
+    private void releaseWhileApproving() {
+        toss.expect(ExpectedCount.once(), requestTo(CONFIRM_URL)).andRespond(request -> {
+            reservationService.releasePending(reservationId(), PAYMENT_KEY);
+            return withSuccess("{}", MediaType.APPLICATION_JSON).createResponse(request);
+        });
+    }
+
+    private void refundReturns(HttpStatus status) {
+        toss.expect(ExpectedCount.manyTimes(), requestTo(LOOKUP_URL + "/cancel")).andRespond(request -> {
+            refunds.incrementAndGet();
+            return withStatus(status).contentType(MediaType.APPLICATION_JSON).body("{}").createResponse(request);
+        });
+    }
+
+    private long adminAlerts() {
+        return mockingDetails(mailService).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("sendAdminAlert")).count();
+    }
+
+    /** 토스 서버처럼 로그인 없이 보안 필터를 거쳐 호출한다 */
+    private int webhook(String claimedStatus) throws Exception {
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+        return mvc.perform(post("/api/v1/payments/webhook").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventType\":\"PAYMENT_STATUS_CHANGED\",\"createdAt\":\"2027-01-01T00:00:00\","
+                                + "\"data\":{\"orderId\":\"" + orderId + "\",\"status\":\"" + claimedStatus + "\"}}"))
+                .andReturn().getResponse().getStatus();
     }
 
     /** 다른 스레드가 객실 락을 쥔 채 action을 실행하는 동안 call을 실행한다 (call은 락 대기 시간을 넘긴다) */

@@ -100,6 +100,8 @@ public class MemberService {
         redisTemplate.delete(verifiedKey);
         // 4. 기존 로그인은 더 이상 재발급받지 못하게 한다
         redisTemplate.delete("RT:" + email);
+        // 5. 계정 전체 로그인 제한도 풀어, 공격받던 본인이 새 비밀번호로 바로 들어올 수 있게 한다
+        redisTemplate.delete("LOGIN_FAIL_ACCOUNT:" + email);
     }
 
     // 💡 1. 내 정보 조회

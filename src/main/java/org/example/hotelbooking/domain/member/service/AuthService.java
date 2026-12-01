@@ -8,10 +8,13 @@ import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.member.repository.RoleRepository;
 import org.example.hotelbooking.global.security.JwtTokenProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -23,6 +26,21 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final StringRedisTemplate redisTemplate;
+
+    static final String ACCOUNT_FAIL_KEY = "LOGIN_FAIL_ACCOUNT:";
+    private static final int ACCOUNT_ATTEMPT_LIMIT = 20;
+
+    // 재발급: 지금 토큰이면 새 토큰으로 바꾸고, 방금 바뀐 직전 토큰이면(여러 탭의 동시 재발급) 받아만 준다
+    private static final RedisScript<String> ROTATE = RedisScript.of("""
+            local current = redis.call('get', KEYS[1])
+            if current == ARGV[1] then
+              redis.call('set', KEYS[1], ARGV[2], 'PX', ARGV[3])
+              redis.call('set', KEYS[2], ARGV[1], 'EX', 30)
+              return 'ROTATED'
+            end
+            if current and redis.call('get', KEYS[2]) == ARGV[1] then return 'PREVIOUS' end
+            return 'INVALID'
+            """, String.class);
 
     @Transactional
     public void signup(AuthDto.SignupRequest request) {
@@ -66,6 +84,15 @@ public class AuthService {
 
         redisTemplate.expire(failKey, 30, TimeUnit.MINUTES);
 
+        // IP를 바꿔 가며 시도하는 것은 계정 전체 횟수로 막는다. 전에 로그인한 IP는 제외해, 공격받는 중에도 본인은 들어올 수 있다
+        String accountKey = ACCOUNT_FAIL_KEY + request.getEmail();
+        String trustedKey = "LOGIN_TRUSTED:" + request.getEmail();
+        redisTemplate.opsForValue().setIfAbsent(accountKey, "0", Duration.ofMinutes(30)); // 첫 실패부터 30분, 늘어나지 않는다
+        if (redisTemplate.opsForValue().increment(accountKey) > ACCOUNT_ATTEMPT_LIMIT
+                && !Boolean.TRUE.equals(redisTemplate.opsForSet().isMember(trustedKey, clientIp))) {
+            throw new IllegalArgumentException("로그인 시도가 많아 제한되었습니다. 30분 뒤에 다시 시도하거나 비밀번호를 재설정해 주세요.");
+        }
+
         // 💡 3. 없는 이메일과 틀린 비밀번호는 같은 메시지·같은 횟수 제한 (가입 여부 노출 방지)
         Member member = memberRepository.findByEmail(request.getEmail()).orElse(null);
         if (member == null || !passwordEncoder.matches(request.getPassword(), member.getPassword())) {
@@ -77,6 +104,9 @@ public class AuthService {
 
         // 💡 4. 비밀번호가 맞으면 시도 횟수 초기화
         redisTemplate.delete(failKey);
+        redisTemplate.opsForValue().decrement(accountKey); // 계정 횟수에는 실패만 남긴다
+        redisTemplate.opsForSet().add(trustedKey, clientIp);
+        redisTemplate.expire(trustedKey, 30, TimeUnit.DAYS);
 
         // 탈퇴 여부는 비밀번호가 맞은 본인에게만 알려준다
         if ("WITHDRAWN".equals(member.getStatus())) {
@@ -103,17 +133,32 @@ public class AuthService {
         // 2. 토큰에서 이메일 추출
         String email = jwtTokenProvider.getUserEmail(refreshToken);
 
-        // 3. Redis에 저장된 진짜 RT와 비교
-        String savedToken = redisTemplate.opsForValue().get("RT:" + email);
-        if (savedToken == null || !savedToken.equals(refreshToken)) {
+        // 3. Redis에 저장된 RT와 비교하면서 새 RT로 교체 (만료 시각은 그대로라 로그인 유지 기간은 늘지 않는다)
+        String key = "RT:" + email;
+        String rotated = jwtTokenProvider.rotateRefreshToken(refreshToken);
+        long remaining = Math.max(1, jwtTokenProvider.getExpiration(refreshToken).getTime() - System.currentTimeMillis());
+        String result = redisTemplate.execute(ROTATE, List.of(key, "RT_PREV:" + email),
+                refreshToken, rotated, String.valueOf(remaining));
+
+        // 같은 로그인에서 나온 토큰인지는 sid로 구분한다
+        String savedToken = redisTemplate.opsForValue().get(key);
+        String sid = jwtTokenProvider.getSessionId(refreshToken);
+        boolean sameLogin = savedToken != null && sid != null && sid.equals(jwtTokenProvider.getSessionId(savedToken));
+
+        if (!"ROTATED".equals(result) && !("PREVIOUS".equals(result) && sameLogin)) {
+            // 이미 교체된 토큰이 다시 쓰였다면 누군가 복사해 간 것일 수 있어 그 로그인을 폐기한다.
+            // 다시 로그인하기 전의 토큰이면 새 로그인은 건드리지 않는다
+            if (sameLogin && !savedToken.equals(refreshToken)) {
+                redisTemplate.delete(key);
+            }
             throw new IllegalArgumentException("변조되거나 로그아웃된 Refresh Token입니다.");
         }
 
-        // 4. 문제없다면 새 Access Token 생성 후 반환 (RT는 기존 것 그대로 재사용)
+        // 4. 새 Access Token 반환. 직전 토큰으로 온 요청에는 쿠키를 다시 내리지 않는다
         Member member = memberRepository.findByEmail(email).orElseThrow();
         String newAccessToken = jwtTokenProvider.createToken(email, member.getRole().getRoleName(), member.getName());
 
-        return new AuthDto.TokenResponse(newAccessToken, refreshToken);
+        return new AuthDto.TokenResponse(newAccessToken, "ROTATED".equals(result) ? rotated : null);
     }
     // 로그아웃: 저장된 토큰과 같을 때만 폐기한다 (이미 다시 로그인해 교체된 예전 쿠키로는 지우지 않음)
     public void logout(String refreshToken) {

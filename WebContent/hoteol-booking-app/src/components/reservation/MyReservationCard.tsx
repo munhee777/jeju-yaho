@@ -15,7 +15,7 @@ import type { MyReservationItem} from "../../pages/reservation/MyReservationsPag
 
 interface MyReservationCardProps {
     item: MyReservationItem;
-    category: 'UPCOMING' | 'PAST' | 'CANCELED';
+    category: 'CHECKING' | 'UPCOMING' | 'PAST' | 'CANCELED';
     todayStr: string;
     canceling: boolean;
     onCancel: (item: MyReservationItem) => void;
@@ -83,7 +83,7 @@ export function MyReservationCard({
                     <strong style={{ color: '#0f172a', fontWeight: 700 }}>예약번호 {orderNo}</strong>
                     {formattedDate && (
                         <span style={{ color: '#94a3b8', fontSize: '12px' }}>
-                            · {formattedDate} 결제
+                            · {formattedDate} {category === 'CHECKING' ? '예약 요청' : '결제'}
                         </span>
                     )}
                 </div>
@@ -108,18 +108,21 @@ export function MyReservationCard({
                         fontSize: '12px',
                         fontWeight: 700,
                         backgroundColor:
+                            category === 'CHECKING' ? '#fef3c7' :
                             category === 'UPCOMING'
                                 ? '#ccfbf1'
                                 : category === 'PAST'
                                     ? '#f1f5f9'
                                     : '#fee2e2',
                         color:
+                            category === 'CHECKING' ? '#b45309' :
                             category === 'UPCOMING'
                                 ? '#0f766e'
                                 : category === 'PAST'
                                     ? '#475569'
                                     : '#dc2626'
                     }}>
+                        {category === 'CHECKING' && (item.status === 'REFUND_REQUIRED' ? '환불 처리 중' : '결제 확인 중')}
                         {category === 'UPCOMING' && '예약 확정'}
                         {category === 'PAST' && '이용 완료'}
                         {category === 'CANCELED' && '예약 취소됨'}

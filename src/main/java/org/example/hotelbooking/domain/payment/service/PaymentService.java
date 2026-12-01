@@ -13,6 +13,7 @@ import org.example.hotelbooking.domain.reservation.facade.ReservationLockFacade;
 import org.example.hotelbooking.domain.reservation.service.ReservationService;
 import org.example.hotelbooking.domain.reservation.service.ReservationService.CancelTarget;
 import org.example.hotelbooking.domain.reservation.service.ReservationService.OrderSnapshot;
+import org.example.hotelbooking.global.alert.AdminAlertService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -46,6 +47,7 @@ public class PaymentService {
     private final ReservationService reservationService;
     private final ReservationLockFacade reservationLockFacade;
     private final MemberRepository memberRepository;
+    private final AdminAlertService adminAlertService;
 
     public ReservationDto.PrepareResponse prepare(String email, PaymentPrepareRequest request) {
         Member member = findMember(email);
@@ -131,25 +133,58 @@ public class PaymentService {
         if (Reservation.CANCELED.equals(status)) { // 확정 뒤 취소됨: 환불은 취소 절차가 정책에 따라 처리한다
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소된 예약입니다.");
         }
-        if (!Reservation.EXPIRED.equals(status)) {
+        if (!Reservation.EXPIRED.equals(status) && !Reservation.REFUND_REQUIRED.equals(status)) {
             log.error("결제 승인 후 예약 확정 지연 - 스케줄러가 다시 확정. orderId: {}", request.getOrderId(), cause);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "결제는 승인됐지만 예약 확정이 지연되고 있습니다. 다시 결제하지 말고 잠시 후 내 예약 내역을 확인해 주세요.");
         }
         log.error("결제 승인 후 예약 확정 불가 - 자동 환불 진행. orderId: {}", request.getOrderId(), cause);
-        if (refundQuietly(request.getPaymentKey(), "예약 확정 실패로 인한 자동 환불")) {
+        // 환불 전에 기록해 두면, 환불에 실패하거나 서버가 중단돼도 스케줄러가 다시 시도한다
+        try {
+            reservationService.markRefundRequired(request.getOrderId());
+        } catch (RuntimeException e) {
+            log.error("환불 대상 기록 실패 - orderId: {}", request.getOrderId(), e);
+        }
+        if (refundAndRecord(request.getOrderId(), request.getPaymentKey())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "예약 확정에 실패하여 결제가 자동 환불 처리되었습니다. 다시 시도해 주세요.");
         }
         throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "예약 확정과 자동 환불에 실패했습니다. 고객센터로 문의해 주세요.");
+                "예약을 확정하지 못했고 자동 환불이 아직 끝나지 않았습니다. 환불은 자동으로 다시 시도합니다.");
+    }
+
+    /** 환불 필요 상태로 남은 예약의 환불을 다시 시도한다. */
+    public void retryRefund(Reservation reservation) {
+        refundAndRecord(reservation.getOrderId(), reservation.getPaymentKey());
+    }
+
+    private boolean refundAndRecord(String orderId, String paymentKey) {
+        if (!refundQuietly(paymentKey, "예약 확정 실패로 인한 자동 환불")) {
+            adminAlertService.notifyOnce("refund:" + orderId, "자동 환불 실패",
+                    "주문 " + orderId + "의 환불에 실패했습니다. 자동으로 다시 시도합니다.");
+            return false;
+        }
+        try {
+            reservationService.markRefunded(orderId);
+        } catch (RuntimeException e) {
+            log.error("환불 완료 기록 실패 - 다음 재시도에서 이미 환불된 결제로 확인됩니다. orderId: {}", orderId, e);
+        }
+        return true;
+    }
+
+    /**
+     * 토스 웹훅. 본문은 누구나 꾸며 보낼 수 있어 어떤 주문인지만 사용하고, 결제 상태는 직접 조회한다.
+     */
+    public void settleNotified(String orderId) {
+        reservationService.findAwaitingPayment(orderId)
+                .ifPresent(reservation -> settlePending(reservation, false));
     }
 
     /**
      * PENDING 예약 정리: 결제됐으면 확정하고, 결제 시간이 지났는데 결제되지 않았으면 해제한다. 알 수 없으면 다음 주기로 미룬다.
      * 만료 전에는 해제하지 않는다. 승인 요청이 아직 처리 중일 수 있다.
      */
-    public void settlePending(Reservation reservation, boolean expired) {
+    public boolean settlePending(Reservation reservation, boolean expired) {
         Long roomId = reservation.getRoom().getRoomId();
         String paymentKey = reservation.getPaymentKey();
         PaymentState state = paymentKey == null ? PaymentState.NOT_PAID // 승인을 요청한 적이 없으면 돈이 나갈 수 없다
@@ -159,16 +194,19 @@ public class PaymentService {
             case PAID -> {
                 reservationLockFacade.confirmWithLock(roomId, reservation.getOrderId(), paymentKey);
                 log.info("결제가 확인돼 예약 확정 - reservationId: {}", reservation.getReservationId());
+                return true;
             }
             case NOT_PAID -> {
                 if (!expired) {
-                    return;
+                    return false;
                 }
                 reservationLockFacade.releasePendingWithLock(roomId, reservation.getReservationId(), paymentKey);
                 log.info("결제 시간 초과로 선점 해제 - reservationId: {}", reservation.getReservationId());
+                return true;
             }
-            case UNKNOWN -> log.warn("결제 상태를 확인하지 못해 해제 보류 - reservationId: {}", reservation.getReservationId());
+            default -> log.warn("결제 상태를 확인하지 못해 해제 보류 - reservationId: {}", reservation.getReservationId());
         }
+        return false;
     }
 
     private enum PaymentState { PAID, NOT_PAID, UNKNOWN }

@@ -14,6 +14,7 @@ import org.thymeleaf.context.Context;
 
 import java.io.UnsupportedEncodingException;
 import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -30,6 +31,12 @@ public class MailService {
 
     @Value("${spring.mail.username}")
     private String fromEmail;
+
+    // 관리자 알림 받는 주소. 따로 설정하지 않으면 발신 계정으로 받는다
+    @Value("${app.alert.email:${spring.mail.username}}")
+    private String adminEmail;
+
+    private static final int CONFIRMATION_ATTEMPTS = 3;
 
     public void sendAuthCode(String toEmail, String code) {
         MimeMessage mimeMessage = javaMailSender.createMimeMessage();
@@ -81,46 +88,80 @@ public class MailService {
             return;
         }
 
-        MimeMessage mimeMessage = javaMailSender.createMimeMessage();
+        for (int attempt = 1; attempt <= CONFIRMATION_ATTEMPTS; attempt++) {
+            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
 
+            try {
+                MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, false, "UTF-8");
+
+                helper.setFrom(fromEmail, "제주 야호");
+                helper.setTo(toEmail);
+                helper.setSubject("[제주 야호] '" + stayTitle + "' 숙소 예약이 확정되었습니다.");
+
+                long nights = Math.max(1, ChronoUnit.DAYS.between(checkInDate, checkOutDate));
+                String reservationNo = "#" + checkInDate.toString().replace("-", "") + "-" + String.format("%04d", reservationId);
+                String formattedPrice = NumberFormat.getNumberInstance(Locale.KOREA).format(totalPrice != null ? totalPrice : 0) + "원";
+
+                Context context = new Context();
+                context.setVariable("guestName", guestName);
+                context.setVariable("reservationNo", reservationNo);
+                context.setVariable("stayTitle", stayTitle);
+                context.setVariable("stayAddr", stayAddr != null ? stayAddr : "제주특별자치도");
+                context.setVariable("stayTel", stayTel != null ? stayTel : "숙소 문의");
+                context.setVariable("checkinTime", checkinTime != null ? checkinTime : "15:00");
+                context.setVariable("checkoutTime", checkoutTime != null ? checkoutTime : "11:00");
+                context.setVariable("roomTitle", roomTitle);
+                context.setVariable("checkInDate", checkInDate.toString());
+                context.setVariable("checkOutDate", checkOutDate.toString());
+                context.setVariable("nights", nights);
+                context.setVariable("totalPriceFormatted", formattedPrice);
+
+                // 💡 Localhost 프론트엔드 바로가기 링크 세팅
+                context.setVariable("myReservationsUrl", appDomain + "/my-reservations");
+                context.setVariable("stayDetailUrl", appDomain + "/stays/" + contentId);
+
+                String htmlContent = templateEngine.process("mail/reservation-confirm", context);
+                helper.setText(htmlContent, true);
+
+                javaMailSender.send(mimeMessage);
+                log.info("✅ 예약 확정 이메일 발송 완료 -> 수신자: {}, 예약번호: {}", toEmail, reservationNo);
+                return;
+
+            } catch (Exception e) {
+                // 이메일 발송 실패가 예약을 실패로 바꾸지 않도록 여기서 처리한다
+                log.error("❌ 예약 확정 이메일 발송 실패 {}/{}회 (예약번호 ID: {}): {}",
+                        attempt, CONFIRMATION_ATTEMPTS, reservationId, e.getMessage());
+            }
+            if (attempt < CONFIRMATION_ATTEMPTS && !pause(Duration.ofSeconds(2L * attempt))) {
+                break;
+            }
+        }
+        sendAdminAlert("예약 확정 메일 발송 실패", "예약 ID " + reservationId + "의 확정 메일을 보내지 못했습니다.");
+    }
+
+    private static boolean pause(Duration duration) {
         try {
+            Thread.sleep(duration);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    // 관리자에게 보내는 알림. 실패해도 호출한 쪽에는 예외를 던지지 않는다
+    @Async
+    public void sendAdminAlert(String subject, String body) {
+        try {
+            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, false, "UTF-8");
-
             helper.setFrom(fromEmail, "제주 야호");
-            helper.setTo(toEmail);
-            helper.setSubject("[제주 야호] '" + stayTitle + "' 숙소 예약이 확정되었습니다.");
-
-            long nights = Math.max(1, ChronoUnit.DAYS.between(checkInDate, checkOutDate));
-            String reservationNo = "#" + checkInDate.toString().replace("-", "") + "-" + String.format("%04d", reservationId);
-            String formattedPrice = NumberFormat.getNumberInstance(Locale.KOREA).format(totalPrice != null ? totalPrice : 0) + "원";
-
-            Context context = new Context();
-            context.setVariable("guestName", guestName);
-            context.setVariable("reservationNo", reservationNo);
-            context.setVariable("stayTitle", stayTitle);
-            context.setVariable("stayAddr", stayAddr != null ? stayAddr : "제주특별자치도");
-            context.setVariable("stayTel", stayTel != null ? stayTel : "숙소 문의");
-            context.setVariable("checkinTime", checkinTime != null ? checkinTime : "15:00");
-            context.setVariable("checkoutTime", checkoutTime != null ? checkoutTime : "11:00");
-            context.setVariable("roomTitle", roomTitle);
-            context.setVariable("checkInDate", checkInDate.toString());
-            context.setVariable("checkOutDate", checkOutDate.toString());
-            context.setVariable("nights", nights);
-            context.setVariable("totalPriceFormatted", formattedPrice);
-
-            // 💡 Localhost 프론트엔드 바로가기 링크 세팅
-            context.setVariable("myReservationsUrl", appDomain + "/my-reservations");
-            context.setVariable("stayDetailUrl", appDomain + "/stays/" + contentId);
-
-            String htmlContent = templateEngine.process("mail/reservation-confirm", context);
-            helper.setText(htmlContent, true);
-
+            helper.setTo(adminEmail);
+            helper.setSubject("[제주 야호][관리자] " + subject);
+            helper.setText(body);
             javaMailSender.send(mimeMessage);
-            log.info("✅ 예약 확정 이메일 발송 완료 -> 수신자: {}, 예약번호: {}", toEmail, reservationNo);
-
         } catch (Exception e) {
-            // 이메일 발송 실패가 예약 트랜잭션을 롤백시키지 않도록 로그만 기록
-            log.error("❌ 예약 확정 이메일 발송 실패 (수신자: {}): {}", toEmail, e.getMessage());
+            log.error("관리자 알림 메일 발송 실패 - {}: {}", subject, body, e);
         }
     }
 }

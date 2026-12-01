@@ -15,7 +15,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             "JOIN FETCH r.room rm " +
             "JOIN FETCH rm.accommodation a " +
             "WHERE r.member.memberId = :memberId " +
-            "AND r.status IN ('COMPLETED', 'CANCELED') " +
+            // 결제 전 선점은 숨기고, 승인을 요청한 PENDING과 환불할 건은 보여준다
+            "AND (r.status IN ('COMPLETED', 'CANCELED', 'REFUND_REQUIRED') " +
+            "     OR (r.status = 'PENDING' AND r.paymentKey IS NOT NULL)) " +
             "ORDER BY r.createdAt DESC")
     List<Reservation> findByMember_MemberIdOrderByCreatedAtDesc(@Param("memberId") Long memberId);
 
@@ -35,6 +37,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     // 💡 결제 승인 시 서버가 발급한 주문번호로 예약 조회
     Optional<Reservation> findByOrderId(String orderId);
+
+    // 💡 환불을 다시 시도할 예약
+    List<Reservation> findByStatus(String status);
 
     // 💡 스케줄러가 정리할 PENDING 예약: 결제 시간이 지났거나, 승인을 요청한 채 requestedBefore 전에 만들어진 것
     @Query("SELECT r FROM Reservation r WHERE r.status = 'PENDING' " +
