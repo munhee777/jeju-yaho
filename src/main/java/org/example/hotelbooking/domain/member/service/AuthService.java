@@ -53,36 +53,35 @@ public class AuthService {
 
     // 💡 로그인 시 Access + Refresh Token 모두 발급 및 Redis 저장
     @Transactional(readOnly = true)
-    public AuthDto.TokenResponse login(AuthDto.LoginRequest request) {
-        // 💡 1. 로그인 실패 횟수 조회
-        String failKey = "LOGIN_FAIL:" + request.getEmail();
-        String failCountStr = redisTemplate.opsForValue().get(failKey);
-        int failCount = failCountStr != null ? Integer.parseInt(failCountStr) : 0;
+    public AuthDto.TokenResponse login(AuthDto.LoginRequest request, String clientIp) {
+        // 💡 1. 시도 횟수는 이메일+IP별로 센다. 이메일로만 세면 남이 일부러 틀려 본인 계정을 잠글 수 있다
+        String failKey = "LOGIN_FAIL:" + request.getEmail() + ":" + clientIp;
+        // 비밀번호를 확인하기 전에 원자적으로 늘린다. 읽고 나서 저장하면 동시에 온 요청이 모두 제한을 통과한다
+        long attempt = redisTemplate.opsForValue().increment(failKey);
 
-        // 💡 2. 5회 이상 실패 시 즉시 차단
-        if (failCount >= 5) {
+        // 💡 2. 5회를 넘으면 즉시 차단 (차단된 요청은 제한 시간을 늘리지 않는다)
+        if (attempt > 5) {
             throw new IllegalArgumentException("비밀번호 5회 오류로 30분간 로그인이 제한됩니다.");
         }
+
+        redisTemplate.expire(failKey, 30, TimeUnit.MINUTES);
 
         // 💡 3. 없는 이메일과 틀린 비밀번호는 같은 메시지·같은 횟수 제한 (가입 여부 노출 방지)
         Member member = memberRepository.findByEmail(request.getEmail()).orElse(null);
         if (member == null || !passwordEncoder.matches(request.getPassword(), member.getPassword())) {
-            failCount++;
-            redisTemplate.opsForValue().set(failKey, String.valueOf(failCount), 30, TimeUnit.MINUTES);
-
-            if (failCount >= 5) {
+            if (attempt >= 5) {
                 throw new IllegalArgumentException("비밀번호 5회 오류로 30분간 로그인이 제한됩니다.");
             }
-            throw new IllegalArgumentException("이메일 또는 비밀번호가 일치하지 않습니다. (" + failCount + "/5)");
+            throw new IllegalArgumentException("이메일 또는 비밀번호가 일치하지 않습니다. (" + attempt + "/5)");
         }
+
+        // 💡 4. 비밀번호가 맞으면 시도 횟수 초기화
+        redisTemplate.delete(failKey);
 
         // 탈퇴 여부는 비밀번호가 맞은 본인에게만 알려준다
         if ("WITHDRAWN".equals(member.getStatus())) {
             throw new IllegalArgumentException("이미 탈퇴 처리된 계정입니다.");
         }
-
-        // 💡 4. 로그인 성공 시 실패 카운트 초기화
-        redisTemplate.delete(failKey);
 
         // 5. 토큰 2개 발급
         String accessToken = jwtTokenProvider.createToken(member.getEmail(), member.getRole().getRoleName(), member.getName());

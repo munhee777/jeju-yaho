@@ -1,5 +1,6 @@
 package org.example.hotelbooking.domain.member.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,8 +37,10 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthDto.TokenResponse> login(@RequestBody AuthDto.LoginRequest request, HttpServletResponse response) {
-        AuthDto.TokenResponse tokenResponse = authService.login(request);
+    public ResponseEntity<AuthDto.TokenResponse> login(@RequestBody AuthDto.LoginRequest request,
+                                                       HttpServletRequest servletRequest, HttpServletResponse response) {
+        // X-Forwarded-For는 누구나 꾸며 보낼 수 있어 직접 읽지 않는다. 프록시 뒤에 두면 server.forward-headers-strategy 설정이 필요하다
+        AuthDto.TokenResponse tokenResponse = authService.login(request, servletRequest.getRemoteAddr());
 
         response.addHeader(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokenResponse.getRefreshToken()));
 

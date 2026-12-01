@@ -19,6 +19,19 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import static org.mockito.Mockito.mockingDetails;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -62,7 +75,10 @@ class PaymentUncertainResultTest extends IntegrationTestSupport {
     @Autowired MemberRepository memberRepository;
     @Autowired RoleRepository roleRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired RedissonClient redisson;
+    @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean MailService mailService;
+    private final AtomicInteger refunds = new AtomicInteger();
 
     private Long roomId;
     private Member member;
@@ -228,6 +244,161 @@ class PaymentUncertainResultTest extends IntegrationTestSupport {
         expireAndRunScheduler();
 
         assertState("EXPIRED", 5);
+    }
+
+    @Test
+    @DisplayName("승인 뒤 객실 락을 얻지 못해 확정이 늦어지면, 환불하지 않고 스케줄러가 확정한다")
+    void lockBusyAfterApproval() throws Exception {
+        confirmSucceeds();
+        countRefunds();
+        lookupReturns("DONE", orderId, 10_000);
+
+        Throwable error = whileRoomLocked(() -> {}, this::confirmOrder);
+
+        assertThat(refunds).as("환불 호출 수").hasValue(0);
+        assertStatus(error, HttpStatus.BAD_GATEWAY);
+        assertState("PENDING", 4);
+
+        ageOrder();
+        scheduler.releaseExpiredPendingReservations();
+        assertState("COMPLETED", 4);
+    }
+
+    @Test
+    @DisplayName("락을 기다리는 동안 다른 요청이 확정했으면, 환불하지 않고 성공으로 응답한다")
+    void confirmedByAnotherRequestWhileWaiting() throws Exception {
+        confirmSucceeds();
+        countRefunds();
+
+        Throwable error = whileRoomLocked(() -> reservationService.confirmPending(orderId, PAYMENT_KEY), this::confirmOrder);
+
+        assertThat(refunds).as("환불 호출 수").hasValue(0);
+        assertThat(error).as("호출 결과").isNull();
+        assertState("COMPLETED", 4);
+    }
+
+    @Test
+    @DisplayName("승인하는 사이에 선점이 해제돼 확정할 수 없으면 환불한다")
+    void releasedDuringApproval() {
+        toss.expect(ExpectedCount.once(), requestTo(CONFIRM_URL)).andRespond(request -> {
+            reservationService.releasePending(reservationId(), PAYMENT_KEY);
+            return withSuccess("{}", MediaType.APPLICATION_JSON).createResponse(request);
+        });
+        countRefunds();
+
+        assertStatus(confirmOrder(), HttpStatus.CONFLICT);
+
+        assertThat(refunds).as("환불 호출 수").hasValue(1);
+        assertState("EXPIRED", 5);
+    }
+
+    @Test
+    @DisplayName("저장이 취소되면 확정 메일을 보내지 않고, 저장된 뒤에만 보낸다")
+    void mailOnlyAfterCommit() {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        transaction.executeWithoutResult(tx -> {
+            reservationService.confirmPending(orderId, PAYMENT_KEY);
+            tx.setRollbackOnly();
+        });
+        assertThat(sentMails()).as("롤백 뒤 메일 수").isZero();
+
+        reservationService.confirmPending(orderId, PAYMENT_KEY);
+        assertThat(sentMails()).as("커밋 뒤 메일 수").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("승인을 요청한 주문은 만료를 기다리지 않고 결제를 확인한다")
+    void settledBeforeExpiry() {
+        confirmReturns(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_PAYMENT_ERROR");
+        lookupFails();
+        confirmOrder();
+        toss.reset();
+        lookupReturns("DONE", orderId, 10_000);
+
+        ageOrder();
+        scheduler.releaseExpiredPendingReservations();
+
+        assertState("COMPLETED", 4);
+    }
+
+    @Test
+    @DisplayName("승인을 요청하지 않은 주문은 만료 전에는 해제하지 않는다")
+    void unpaidOrderKeptUntilExpiry() {
+        ageOrder();
+
+        scheduler.releaseExpiredPendingReservations();
+
+        assertState("PENDING", 4);
+    }
+
+    @Test
+    @DisplayName("만료 전 조회에서 결제가 없다고 나와도 해제하지 않는다 (승인 요청이 처리 중일 수 있다)")
+    void notPaidIsNotReleasedBeforeExpiry() {
+        confirmReturns(HttpStatus.INTERNAL_SERVER_ERROR, "UNKNOWN_PAYMENT_ERROR");
+        lookupFails();
+        confirmOrder();
+        toss.reset();
+        lookup(HttpStatus.NOT_FOUND, "{\"code\":\"NOT_FOUND_PAYMENT\"}");
+        ageOrder();
+
+        scheduler.releaseExpiredPendingReservations();
+
+        assertState("PENDING", 4);
+    }
+
+    /** 다른 스레드가 객실 락을 쥔 채 action을 실행하는 동안 call을 실행한다 (call은 락 대기 시간을 넘긴다) */
+    private Throwable whileRoomLocked(Runnable action, Supplier<Throwable> call) throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> {
+            RLock lock = redisson.getLock("room_lock:" + roomId);
+            lock.lock();
+            try {
+                locked.countDown();
+                Thread.sleep(1_000);
+                action.run();
+                done.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            } finally {
+                lock.unlock();
+            }
+        });
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            return call.get();
+        } finally {
+            done.countDown();
+            holder.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private void confirmSucceeds() {
+        toss.expect(ExpectedCount.once(), requestTo(CONFIRM_URL))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+    }
+
+    private void countRefunds() {
+        toss.expect(ExpectedCount.between(0, 5), requestTo(LOOKUP_URL + "/cancel")).andRespond(request -> {
+            refunds.incrementAndGet();
+            return withSuccess("{}", MediaType.APPLICATION_JSON).createResponse(request);
+        });
+    }
+
+    /** 만료 전이지만 만든 지 조금 지난 주문 */
+    private void ageOrder() {
+        jdbc.update("UPDATE RESERVATION SET CREATED_AT = ? WHERE ROOM_ID = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusMinutes(2)), roomId);
+    }
+
+    private Long reservationId() {
+        return jdbc.queryForObject("SELECT RESERVATION_ID FROM RESERVATION WHERE ROOM_ID = ?", Long.class, roomId);
+    }
+
+    private long sentMails() {
+        return mockingDetails(mailService).getInvocations().stream()
+                .filter(i -> i.getMethod().getName().equals("sendReservationConfirmation")).count();
     }
 
     private Throwable confirmOrder() {

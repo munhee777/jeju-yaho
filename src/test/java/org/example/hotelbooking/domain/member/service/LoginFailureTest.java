@@ -16,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,6 +32,7 @@ class LoginFailureTest {
     @DisplayName("없는 이메일, 틀린 비밀번호, 탈퇴 계정의 틀린 비밀번호는 같은 메시지를 낸다")
     void sameMessageForEveryFailure() {
         when(redisTemplate.opsForValue()).thenReturn(values);
+        when(values.increment(anyString())).thenReturn(1L);
         Member withdrawn = mock(Member.class);
         lenient().when(withdrawn.getStatus()).thenReturn("WITHDRAWN");
         when(withdrawn.getPassword()).thenReturn("hash");
@@ -42,7 +44,7 @@ class LoginFailureTest {
             when(request.getEmail()).thenReturn(email);
             lenient().when(request.getPassword()).thenReturn("wrong");
 
-            assertThatThrownBy(() -> authService.login(request))
+            assertThatThrownBy(() -> authService.login(request, "127.0.0.1"))
                     .hasMessage("이메일 또는 비밀번호가 일치하지 않습니다. (1/5)");
         }
     }

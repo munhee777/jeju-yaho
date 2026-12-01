@@ -15,9 +15,12 @@ import org.example.hotelbooking.domain.review.repository.ReviewRepository;
 import org.example.hotelbooking.domain.room.entity.Room;
 import org.example.hotelbooking.domain.room.repository.RoomInventoryRepository;
 import org.example.hotelbooking.domain.room.repository.RoomRepository;
+import org.hibernate.Hibernate;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -116,7 +119,16 @@ public class ReservationService {
         reservation.requestPayment(paymentKey);
     }
 
-    // 💡 2단계: 토스 결제 승인이 끝난 PENDING 예약을 확정하고 안내 메일을 보낸다.
+    // 예약 행을 잠그고 읽는다. 다른 트랜잭션이 이 예약을 확정·해제하는 중이면 끝난 뒤의 상태를 돌려준다.
+    @Transactional
+    public String findSettledStatus(String orderId) {
+        Reservation reservation = reservationRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
+        lockForUpdate(reservation);
+        return reservation.getStatus();
+    }
+
+    // 💡 2단계: 토스 결제 승인이 끝난 PENDING 예약을 확정한다. 안내 메일은 저장이 끝난 뒤 보낸다.
     @Transactional
     public void confirmPending(String orderId, String paymentKey) {
         Reservation reservation = reservationRepository.findByOrderId(orderId)
@@ -134,21 +146,30 @@ public class ReservationService {
         Member member = reservation.getMember();
         Room room = reservation.getRoom();
         Accommodation accom = room.getAccommodation();
-        mailService.sendReservationConfirmation(
-                member.getEmail(),
-                member.getName(),
-                reservation.getReservationId(),
-                accom.getContentId(),
-                accom.getTitle(),
-                accom.getAddr(),
-                accom.getTel(),
-                accom.getCheckinTime(),
-                accom.getCheckoutTime(),
-                room.getRoomTitle(),
-                reservation.getCheckInDate(),
-                reservation.getCheckOutDate(),
-                reservation.getTotalPrice()
-        );
+        Hibernate.initialize(member);
+        Hibernate.initialize(room);
+        Hibernate.initialize(accom);
+        // 커밋 전에 보내면, 저장이 실패해 환불되는 예약에도 확정 메일이 나간다
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                mailService.sendReservationConfirmation(
+                        member.getEmail(),
+                        member.getName(),
+                        reservation.getReservationId(),
+                        accom.getContentId(),
+                        accom.getTitle(),
+                        accom.getAddr(),
+                        accom.getTel(),
+                        accom.getCheckinTime(),
+                        accom.getCheckoutTime(),
+                        room.getRoomTitle(),
+                        reservation.getCheckInDate(),
+                        reservation.getCheckOutDate(),
+                        reservation.getTotalPrice()
+                );
+            }
+        });
     }
 
     // 💡 결제 시간 초과 / 결제 거절된 PENDING 예약의 선점을 풀고 재고를 되돌린다.

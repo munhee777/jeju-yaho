@@ -36,6 +36,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
     // 💡 결제 승인 시 서버가 발급한 주문번호로 예약 조회
     Optional<Reservation> findByOrderId(String orderId);
 
-    // 💡 결제 시간이 지난 PENDING 예약 조회 (스케줄러가 재고 반환용으로 사용)
-    List<Reservation> findByStatusAndExpiresAtBefore(String status, LocalDateTime now);
+    // 💡 스케줄러가 정리할 PENDING 예약: 결제 시간이 지났거나, 승인을 요청한 채 requestedBefore 전에 만들어진 것
+    @Query("SELECT r FROM Reservation r WHERE r.status = 'PENDING' " +
+            "AND (r.expiresAt < :now OR (r.paymentKey IS NOT NULL AND r.createdAt < :requestedBefore))")
+    List<Reservation> findPendingToSettle(@Param("now") LocalDateTime now,
+                                          @Param("requestedBefore") LocalDateTime requestedBefore);
 }

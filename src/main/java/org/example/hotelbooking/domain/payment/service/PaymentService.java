@@ -30,7 +30,7 @@ import java.util.regex.Pattern;
  *  2) confirm : 주문 검증(소유자/상태/만료/금액) → 결제 키 저장 → 토스 승인 → 예약 확정(COMPLETED)
  *
  * 돈이 나가기 전에 재고가 이미 확보돼 있으므로 "결제 후 매진"이 구조적으로 발생하지 않는다.
- * 남는 예외 경로(승인 직후 만료 등)만 환불 보상 처리한다.
+ * 승인한 결제는 선점이 해제돼 확정할 수 없는 경우에만 환불한다.
  * 승인 API가 실패해도 결제가 안 됐다고 단정하지 않는다. 결제를 조회해 확인된 경우에만 재고를 풀고,
  * 확인하지 못하면 PENDING으로 두고 만료 스케줄러가 다시 확인한다.
  */
@@ -106,22 +106,50 @@ public class PaymentService {
             }
         }
 
-        // 예약 확정. 승인 직후 만료 스케줄러가 먼저 해제했다면 실패하므로 환불 보상
         try {
             reservationLockFacade.confirmWithLock(order.roomId(), request.getOrderId(), request.getPaymentKey());
         } catch (Exception e) {
-            log.error("결제 승인 후 예약 확정 실패 - 자동 환불 진행. orderId: {}", request.getOrderId(), e);
-            if (refundQuietly(request.getPaymentKey(), "예약 확정 실패로 인한 자동 환불")) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "예약 확정에 실패하여 결제가 자동 환불 처리되었습니다. 다시 시도해 주세요.");
-            }
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                    "예약 확정과 자동 환불에 실패했습니다. 고객센터로 문의해 주세요.");
+            compensateUnconfirmed(request, e);
         }
     }
 
-    /** 결제 시간이 지난 PENDING 예약: 결제됐으면 확정하고, 결제되지 않았으면 해제한다. 알 수 없으면 다음 주기로 미룬다. */
-    public void settleExpired(Reservation reservation) {
+    /**
+     * 결제 승인 뒤 확정에 실패했을 때. 락 대기 초과나 DB 오류는 확정할 수 없다는 뜻이 아니고, 다른 요청이 확정했을 수도 있다.
+     * 선점이 해제돼 확정할 수 없는 경우에만 환불한다. 그 밖에는 PENDING으로 두면 스케줄러가 결제를 조회해 확정한다.
+     * 이미 확정돼 있으면 정상 반환한다.
+     */
+    private void compensateUnconfirmed(PaymentConfirmRequest request, Exception cause) {
+        String status = null;
+        try {
+            status = reservationService.findSettledStatus(request.getOrderId());
+        } catch (RuntimeException e) {
+            log.error("예약 상태 확인 실패 - orderId: {}", request.getOrderId(), e);
+        }
+        if (Reservation.COMPLETED.equals(status)) {
+            return;
+        }
+        if (Reservation.CANCELED.equals(status)) { // 확정 뒤 취소됨: 환불은 취소 절차가 정책에 따라 처리한다
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소된 예약입니다.");
+        }
+        if (!Reservation.EXPIRED.equals(status)) {
+            log.error("결제 승인 후 예약 확정 지연 - 스케줄러가 다시 확정. orderId: {}", request.getOrderId(), cause);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "결제는 승인됐지만 예약 확정이 지연되고 있습니다. 다시 결제하지 말고 잠시 후 내 예약 내역을 확인해 주세요.");
+        }
+        log.error("결제 승인 후 예약 확정 불가 - 자동 환불 진행. orderId: {}", request.getOrderId(), cause);
+        if (refundQuietly(request.getPaymentKey(), "예약 확정 실패로 인한 자동 환불")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "예약 확정에 실패하여 결제가 자동 환불 처리되었습니다. 다시 시도해 주세요.");
+        }
+        throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                "예약 확정과 자동 환불에 실패했습니다. 고객센터로 문의해 주세요.");
+    }
+
+    /**
+     * PENDING 예약 정리: 결제됐으면 확정하고, 결제 시간이 지났는데 결제되지 않았으면 해제한다. 알 수 없으면 다음 주기로 미룬다.
+     * 만료 전에는 해제하지 않는다. 승인 요청이 아직 처리 중일 수 있다.
+     */
+    public void settlePending(Reservation reservation, boolean expired) {
         Long roomId = reservation.getRoom().getRoomId();
         String paymentKey = reservation.getPaymentKey();
         PaymentState state = paymentKey == null ? PaymentState.NOT_PAID // 승인을 요청한 적이 없으면 돈이 나갈 수 없다
@@ -133,6 +161,9 @@ public class PaymentService {
                 log.info("결제가 확인돼 예약 확정 - reservationId: {}", reservation.getReservationId());
             }
             case NOT_PAID -> {
+                if (!expired) {
+                    return;
+                }
                 reservationLockFacade.releasePendingWithLock(roomId, reservation.getReservationId(), paymentKey);
                 log.info("결제 시간 초과로 선점 해제 - reservationId: {}", reservation.getReservationId());
             }
