@@ -60,7 +60,7 @@ public class StayChatTools {
         if (from != null && to == null) {
             to = from.plusDays(1);
         }
-        List<StayResponseDto> found = stayService.getStays(
+        List<StayResponseDto> found = stayService.searchWithFullOverview(
                 region, type == null ? null : TYPE_CODES.getOrDefault(type, type), null, from, to, guests);
 
         List<String> words = keywords == null ? List.of() : keywords.stream().filter(w -> w != null && !w.isBlank()).toList();

@@ -28,16 +28,27 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class StayService {
 
+    // 화면이 쓰는 길이: 목록 카드 80자, 예약 창 110자
+    private static final int OVERVIEW_PREVIEW_LENGTH = 110;
+
     private final AccommodationRepository accommodationRepository;
     private final RoomRepository roomRepository;
     private final RoomImageRepository roomImageRepository;
     private final RoomInventoryRepository roomInventoryRepository; // 💡 재고 조회용 주입
 
+    // 화면용 목록. 소개글 전문은 응답 대부분을 차지해, 화면에 보이는 만큼만 담아 캐싱한다. (전문은 상세 조회)
     @Cacheable(
             value = "stayListCache",
             key = "{#region, #type, #query, #checkIn, #checkOut, #guests}"
     )
     public List<StayResponseDto> getStays(String region, String type, String query, LocalDate checkIn, LocalDate checkOut, Integer guests) {
+        List<StayResponseDto> stays = searchWithFullOverview(region, type, query, checkIn, checkOut, guests);
+        stays.forEach(stay -> stay.setOverview(preview(stay.getOverview())));
+        return stays;
+    }
+
+    // 소개글 전문까지 필요한 검색(챗봇)용. 캐시하지 않는다.
+    public List<StayResponseDto> searchWithFullOverview(String region, String type, String query, LocalDate checkIn, LocalDate checkOut, Integer guests) {
         Long stayDays = 0L;
 
         if (checkIn != null && checkOut != null && checkOut.isAfter(checkIn)) {
@@ -48,6 +59,11 @@ public class StayService {
         }
 
         return accommodationRepository.searchStays(region, type, query, checkIn, checkOut, stayDays, guests);
+    }
+
+    private static String preview(String overview) {
+        return overview == null || overview.length() <= OVERVIEW_PREVIEW_LENGTH
+                ? overview : overview.substring(0, OVERVIEW_PREVIEW_LENGTH);
     }
 
     // 💡 [수정] 체크인/체크아웃 날짜를 받아 객실별 잔여 개수 계산
