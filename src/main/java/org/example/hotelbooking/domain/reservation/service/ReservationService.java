@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -107,12 +108,25 @@ public class ReservationService {
                         r.getExpiresAt()));
     }
 
+    @Transactional
+    public void markPaymentRequested(String orderId, String paymentKey) {
+        Reservation reservation = reservationRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
+        lockForUpdate(reservation);
+        reservation.requestPayment(paymentKey);
+    }
+
     // 💡 2단계: 토스 결제 승인이 끝난 PENDING 예약을 확정하고 안내 메일을 보낸다.
     @Transactional
     public void confirmPending(String orderId, String paymentKey) {
         Reservation reservation = reservationRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 주문입니다."));
         lockForUpdate(reservation);
+
+        // 중복 요청이나 스케줄러가 같은 결제로 먼저 확정한 경우. 실패로 알리면 확정된 예약의 결제가 환불된다
+        if (Reservation.COMPLETED.equals(reservation.getStatus()) && paymentKey.equals(reservation.getPaymentKey())) {
+            return;
+        }
 
         // PENDING이 아니면(스케줄러가 이미 해제 등) IllegalStateException
         reservation.confirm(paymentKey);
@@ -138,15 +152,17 @@ public class ReservationService {
     }
 
     // 💡 결제 시간 초과 / 결제 거절된 PENDING 예약의 선점을 풀고 재고를 되돌린다.
+    //    checkedPaymentKey: 해제해도 된다고 판단할 때 본 결제 키 (승인을 요청한 적이 없으면 null)
     @Transactional
     @CacheEvict(value = "stayListCache", allEntries = true)
-    public void releasePending(Long reservationId) {
+    public void releasePending(Long reservationId, String checkedPaymentKey) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약입니다."));
         lockForUpdate(reservation);
 
-        // 락 대기 중에 결제가 확정됐거나 이미 해제된 경우: 건드리지 않는다.
-        if (!Reservation.PENDING.equals(reservation.getStatus())) {
+        // 락 대기 중에 결제가 확정·해제됐거나 승인 요청이 새로 시작된 경우: 건드리지 않는다.
+        if (!Reservation.PENDING.equals(reservation.getStatus())
+                || !Objects.equals(reservation.getPaymentKey(), checkedPaymentKey)) {
             return;
         }
         reservation.expire();

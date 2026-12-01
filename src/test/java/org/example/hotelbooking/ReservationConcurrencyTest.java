@@ -144,7 +144,7 @@ class ReservationConcurrencyTest extends IntegrationTestSupport {
                 "SELECT RESERVATION_ID FROM RESERVATION WHERE ROOM_ID = ?", Long.class, roomId);
 
         runConcurrently(10, () -> {
-            reservationService.releasePending(reservationId);
+            reservationService.releasePending(reservationId, null);
             return null;
         });
 

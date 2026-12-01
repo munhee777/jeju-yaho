@@ -4,20 +4,31 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class TossPaymentService {
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = new RestTemplate(requestFactory());
+
+    // 제한이 없으면 응답이 오지 않는 승인 요청이 끝없이 대기한다. 시간 초과 뒤의 실제 결과는 결제 조회로 확인한다
+    private static SimpleClientHttpRequestFactory requestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(10));
+        factory.setReadTimeout(Duration.ofSeconds(60));
+        return factory;
+    }
 
     @Value("${toss.secret.key}")
     private String tossSecretKey;
@@ -99,13 +110,39 @@ public class TossPaymentService {
         }
     }
 
-    // 3. 결제 조회: 지금까지 환불된 금액 (총 결제 금액 - 취소 가능 잔액)
-    public int getRefundedAmount(String paymentKey) {
-        String url = "https://api.tosspayments.com/v1/payments/" + paymentKey;
+    public record TossPayment(String status, String orderId, int totalAmount) {}
 
-        Map<?, ?> payment = restTemplate
+    /** @return 토스에 없는 결제면 빈 값. 조회하지 못해 결제 여부를 알 수 없으면 예외를 던진다. */
+    public Optional<TossPayment> findPayment(String paymentKey) {
+        Map<?, ?> payment;
+        try {
+            payment = lookup(paymentKey);
+        } catch (HttpStatusCodeException e) {
+            // 다른 404(NOT_FOUND 등)는 결제가 없다는 확인으로 보지 않는다
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND
+                    && e.getResponseBodyAsString().contains("\"NOT_FOUND_PAYMENT\"")) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+        if (payment == null || !(payment.get("status") instanceof String status)
+                || !(payment.get("orderId") instanceof String orderId)
+                || !(payment.get("totalAmount") instanceof Number total)) {
+            throw new IllegalStateException("토스 결제 조회 응답이 올바르지 않습니다.");
+        }
+        return Optional.of(new TossPayment(status, orderId, total.intValue()));
+    }
+
+    private Map<?, ?> lookup(String paymentKey) {
+        String url = "https://api.tosspayments.com/v1/payments/" + paymentKey;
+        return restTemplate
                 .exchange(url, HttpMethod.GET, new HttpEntity<>(getHeaders()), Map.class)
                 .getBody();
+    }
+
+    // 3. 결제 조회: 지금까지 환불된 금액 (총 결제 금액 - 취소 가능 잔액)
+    public int getRefundedAmount(String paymentKey) {
+        Map<?, ?> payment = lookup(paymentKey);
         if (payment == null || !(payment.get("totalAmount") instanceof Number total)
                 || !(payment.get("balanceAmount") instanceof Number balance)) {
             throw new IllegalStateException("토스 결제 조회 응답이 올바르지 않습니다.");

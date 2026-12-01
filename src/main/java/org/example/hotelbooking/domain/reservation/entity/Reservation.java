@@ -54,7 +54,7 @@ public class Reservation {
     @Column(name = "CREATED_AT", updatable = false)
     private LocalDateTime createdAt;
 
-    // 토스 결제 키 (확정 시 저장, 예약 취소 시 환불에 사용. 이 컬럼 도입 전 예약은 NULL)
+    // 토스 결제 키 (승인 요청 전에 저장, 결제 확인과 예약 취소 시 환불에 사용. 이 컬럼 도입 전 예약은 NULL)
     @Column(name = "PAYMENT_KEY", length = 200)
     private String paymentKey;
 
@@ -75,6 +75,18 @@ public class Reservation {
         this.status = status;
         this.orderId = orderId;
         this.expiresAt = expiresAt;
+    }
+
+    // 승인을 요청하기 전에 결제 키를 남긴다. 결과를 모른 채 끝나도 이 키로 토스에 결제 여부를 확인한다
+    public void requestPayment(String paymentKey) {
+        if (!PENDING.equals(this.status)) {
+            throw new IllegalStateException("이미 만료되었거나 처리된 주문입니다.");
+        }
+        // 키를 바꿀 수 있으면, 결과를 모르는 결제의 키를 덮어써 확인할 방법이 사라진다
+        if (this.paymentKey != null && !this.paymentKey.equals(paymentKey)) {
+            throw new IllegalStateException("이미 다른 결제가 진행 중인 주문입니다. 다시 예약해 주세요.");
+        }
+        this.paymentKey = paymentKey;
     }
 
     // 결제 승인 완료 → 예약 확정 (PENDING 상태에서만 가능)

@@ -43,9 +43,9 @@ public class ReservationLockFacade {
     }
 
     // 💡 결제 거절 / 시간 초과: PENDING 선점 해제 + 재고 반환
-    public void releasePendingWithLock(Long roomId, Long reservationId) {
+    public void releasePendingWithLock(Long roomId, Long reservationId, String checkedPaymentKey) {
         executeWithLock(roomId, "선점 해제", () -> {
-            reservationService.releasePending(reservationId);
+            reservationService.releasePending(reservationId, checkedPaymentKey);
             return null;
         });
     }

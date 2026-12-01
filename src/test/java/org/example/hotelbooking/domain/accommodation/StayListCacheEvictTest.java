@@ -70,7 +70,7 @@ class StayListCacheEvictTest {
         stayService.getStays(null, null, null, null, null, null);
         verify(accommodationRepository, times(1)).searchStays(any(), any(), any(), any(), any(), any(), any());
 
-        reservationService.releasePending(1L);
+        reservationService.releasePending(1L, null);
 
         stayService.getStays(null, null, null, null, null, null);
         verify(accommodationRepository, times(2)).searchStays(any(), any(), any(), any(), any(), any(), any());

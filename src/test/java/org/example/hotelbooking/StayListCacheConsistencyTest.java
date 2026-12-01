@@ -78,7 +78,7 @@ class StayListCacheConsistencyTest extends IntegrationTestSupport {
         assertThat(remainingRooms()).as("예약 직후 목록").isEqualTo(2);
 
         Long reservationId = jdbc.queryForObject("SELECT RESERVATION_ID FROM RESERVATION WHERE ROOM_ID = ?", Long.class, roomId);
-        lockFacade.releasePendingWithLock(roomId, reservationId);
+        lockFacade.releasePendingWithLock(roomId, reservationId, null);
         assertThat(remainingRooms()).as("선점 해제 직후 목록").isEqualTo(3);
     }
 

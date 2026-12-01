@@ -6,6 +6,7 @@ import org.example.hotelbooking.domain.member.entity.Member;
 import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.payment.dto.PaymentConfirmRequest;
 import org.example.hotelbooking.domain.payment.dto.PaymentPrepareRequest;
+import org.example.hotelbooking.domain.payment.service.TossPaymentService.TossPayment;
 import org.example.hotelbooking.domain.reservation.dto.ReservationDto;
 import org.example.hotelbooking.domain.reservation.entity.Reservation;
 import org.example.hotelbooking.domain.reservation.facade.ReservationLockFacade;
@@ -18,20 +19,28 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 결제 흐름 오케스트레이션.
  *
  *  1) prepare : 재고 선점 + PENDING 예약 + 서버 발급 orderId/금액 반환 (결제 전)
- *  2) confirm : 주문 검증(소유자/상태/만료/금액) → 토스 승인 → 예약 확정(COMPLETED)
+ *  2) confirm : 주문 검증(소유자/상태/만료/금액) → 결제 키 저장 → 토스 승인 → 예약 확정(COMPLETED)
  *
  * 돈이 나가기 전에 재고가 이미 확보돼 있으므로 "결제 후 매진"이 구조적으로 발생하지 않는다.
  * 남는 예외 경로(승인 직후 만료 등)만 환불 보상 처리한다.
+ * 승인 API가 실패해도 결제가 안 됐다고 단정하지 않는다. 결제를 조회해 확인된 경우에만 재고를 풀고,
+ * 확인하지 못하면 PENDING으로 두고 만료 스케줄러가 다시 확인한다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
+
+    // 토스 결제 키는 최대 200자
+    private static final Pattern PAYMENT_KEY_FORMAT = Pattern.compile("[A-Za-z0-9_-]{1,200}");
 
     private final TossPaymentService tossPaymentService;
     private final ReservationService reservationService;
@@ -69,18 +78,32 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 금액이 올바르지 않습니다.");
         }
 
+        // 저장한 키는 결제 조회 주소에 들어간다. 조회할 수 없는 키가 저장되면 재고를 계속 잡게 된다
+        if (request.getPaymentKey() == null || !PAYMENT_KEY_FORMAT.matcher(request.getPaymentKey()).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "결제 정보가 올바르지 않습니다.");
+        }
+        try {
+            reservationService.markPaymentRequested(request.getOrderId(), request.getPaymentKey());
+        } catch (IllegalStateException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        }
+
         // 토스 승인 (돈이 빠져나감)
         try {
             tossPaymentService.confirmPayment(request.getPaymentKey(), request.getOrderId(), request.getAmount());
-        } catch (PaymentRejectedException e) {
-            // 결제가 일어나지 않았음이 확실 → 선점한 재고를 바로 돌려준다
-            releaseQuietly(order);
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         } catch (RuntimeException e) {
-            // 타임아웃 등 승인 여부가 불확실 → 재고는 PENDING으로 두고 만료 스케줄러에 맡긴다
-            log.error("토스 승인 결과 불확실 - 수동 확인 필요. orderId: {}", request.getOrderId(), e);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "결제 승인 결과를 확인하지 못했습니다. 잠시 후 내 예약 내역을 확인해 주세요.");
+            // "이미 처리된 결제", "처리 중"도 4xx라서, 오류 종류와 무관하게 실제 결제 상태를 조회한다
+            PaymentState state = checkPayment(request.getOrderId(), request.getPaymentKey(), request.getAmount());
+            if (state == PaymentState.NOT_PAID) {
+                releaseQuietly(order, request.getPaymentKey());
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e instanceof PaymentRejectedException
+                        ? e.getMessage() : "결제가 완료되지 않았습니다. 다시 예약해 주세요.");
+            }
+            if (state == PaymentState.UNKNOWN) {
+                log.error("토스 승인 결과 불확실 - 만료 때 다시 확인. orderId: {}", request.getOrderId(), e);
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "결제 승인 결과를 확인하지 못했습니다. 잠시 후 내 예약 내역을 확인해 주세요.");
+            }
         }
 
         // 예약 확정. 승인 직후 만료 스케줄러가 먼저 해제했다면 실패하므로 환불 보상
@@ -95,6 +118,53 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "예약 확정과 자동 환불에 실패했습니다. 고객센터로 문의해 주세요.");
         }
+    }
+
+    /** 결제 시간이 지난 PENDING 예약: 결제됐으면 확정하고, 결제되지 않았으면 해제한다. 알 수 없으면 다음 주기로 미룬다. */
+    public void settleExpired(Reservation reservation) {
+        Long roomId = reservation.getRoom().getRoomId();
+        String paymentKey = reservation.getPaymentKey();
+        PaymentState state = paymentKey == null ? PaymentState.NOT_PAID // 승인을 요청한 적이 없으면 돈이 나갈 수 없다
+                : checkPayment(reservation.getOrderId(), paymentKey, reservation.getTotalPrice());
+
+        switch (state) {
+            case PAID -> {
+                reservationLockFacade.confirmWithLock(roomId, reservation.getOrderId(), paymentKey);
+                log.info("결제가 확인돼 예약 확정 - reservationId: {}", reservation.getReservationId());
+            }
+            case NOT_PAID -> {
+                reservationLockFacade.releasePendingWithLock(roomId, reservation.getReservationId(), paymentKey);
+                log.info("결제 시간 초과로 선점 해제 - reservationId: {}", reservation.getReservationId());
+            }
+            case UNKNOWN -> log.warn("결제 상태를 확인하지 못해 해제 보류 - reservationId: {}", reservation.getReservationId());
+        }
+    }
+
+    private enum PaymentState { PAID, NOT_PAID, UNKNOWN }
+
+    private PaymentState checkPayment(String orderId, String paymentKey, int amount) {
+        try {
+            Optional<TossPayment> found = tossPaymentService.findPayment(paymentKey);
+            if (found.isEmpty()) {
+                return PaymentState.NOT_PAID;
+            }
+            TossPayment payment = found.get();
+            // 결제 키는 브라우저가 보낸 값이다. 다른 주문의 결제로는 이 예약을 확정하지 않는다
+            if (!orderId.equals(payment.orderId())) {
+                log.warn("다른 주문의 결제 키 - orderId: {}, 결제의 orderId: {}", orderId, payment.orderId());
+                return PaymentState.NOT_PAID;
+            }
+            if ("DONE".equals(payment.status()) && payment.totalAmount() == amount) {
+                return PaymentState.PAID;
+            }
+            if (Set.of("ABORTED", "EXPIRED", "CANCELED").contains(payment.status())) {
+                return PaymentState.NOT_PAID;
+            }
+            log.warn("결제 상태 미확정 - orderId: {}, status: {}, 결제액: {}", orderId, payment.status(), payment.totalAmount());
+        } catch (RuntimeException e) {
+            log.error("토스 결제 조회 실패 - orderId: {}", orderId, e);
+        }
+        return PaymentState.UNKNOWN;
     }
 
     /** 취소 전에 화면에 보여줄 예상 환불액 */
@@ -176,9 +246,9 @@ public class PaymentService {
         }
     }
 
-    private void releaseQuietly(OrderSnapshot order) {
+    private void releaseQuietly(OrderSnapshot order, String checkedPaymentKey) {
         try {
-            reservationLockFacade.releasePendingWithLock(order.roomId(), order.reservationId());
+            reservationLockFacade.releasePendingWithLock(order.roomId(), order.reservationId(), checkedPaymentKey);
         } catch (Exception e) {
             log.warn("PENDING 선점 해제 실패 - 만료 스케줄러가 정리합니다. reservationId: {}", order.reservationId(), e);
         }
