@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>동시 접속 1,000명 메인 목록</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1200px;padding:48px;background:#fff;color:#0b0b0b;font:16px/1.5 -apple-system,'Apple SD Gothic Neo',sans-serif;word-break:keep-all}
+h1{font-size:34px;letter-spacing:-.5px}.sub{font-size:19px;color:#52514e;margin-top:6px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.card{border:1px solid #e1e0d9;border-radius:12px;padding:20px}.card h2{font-size:19px}
+.label{margin-top:14px;font-size:14px;color:#52514e;font-weight:600}
+.bar{display:grid;grid-template-columns:62px 1fr 40px;align-items:center;column-gap:8px;margin-top:10px}
+.name{font-size:13px;color:#52514e}.track i{display:block;height:22px;border-radius:0 4px 4px 0}.bar b{font-size:18px;text-align:right}
+.bar small{grid-column:2/4;font-size:12px;color:#898781}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}td{border-top:1px solid #e1e0d9;padding:9px 0;white-space:nowrap;text-align:right}
+td:first-child{text-align:left}td:last-child{font-weight:700}.h td{border:0;color:#898781;font-size:12px;font-weight:400}
+.notes{margin-top:24px;background:#f6f6f3;border-radius:10px;padding:16px 20px}.notes li{list-style:none;margin:3px 0}
+.method{margin-top:16px;font-size:13px;color:#898781}
+
+.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+section{border:1px solid #e1e0d9;border-radius:12px;padding:20px}section p{font-size:14px;color:#52514e}
+section .bar{display:block;margin-top:18px}.bar span{font-size:13px;color:#52514e}.bar b{display:block;font-size:24px;text-align:left}.bar i{display:block;height:20px;border-radius:0 4px 4px 0;margin:4px 0}
+</style>
+<h1>동시 접속 1,000명: 메인 숙소 목록 조회 성능</h1>
+<p class="sub">Redis 캐시를 적용하고, 목록에 담는 숙소 소개글을 110자로 줄였습니다.</p>
+<div class="panels"><section><h2>초당 처리량</h2><p>클수록 좋음</p><div class="bar"><span>캐시 없음</span><div><i style="width:13.9%;background:#a8a69f"></i></div><b>104건</b></div><div class="bar"><span>캐시 적용</span><div><i style="width:51.6%;background:#8fbbec"></i></div><b>389건</b></div><div class="bar"><span>캐시 + 목록 축소</span><div><i style="width:100.0%;background:#2a78d6"></i></div><b>753건</b></div></section><section><h2>평균 응답 시간</h2><p>짧을수록 좋음</p><div class="bar"><span>캐시 없음</span><div><i style="width:100.0%;background:#a8a69f"></i></div><b>8.8초</b></div><div class="bar"><span>캐시 적용</span><div><i style="width:28.9%;background:#8fbbec"></i></div><b>2.5초</b></div><div class="bar"><span>캐시 + 목록 축소</span><div><i style="width:15.1%;background:#2a78d6"></i></div><b>1.3초</b></div></section><section><h2>느린 5% 응답 시간 (p95)</h2><p>짧을수록 좋음</p><div class="bar"><span>캐시 없음</span><div><i style="width:100.0%;background:#a8a69f"></i></div><b>12.9초</b></div><div class="bar"><span>캐시 적용</span><div><i style="width:25.3%;background:#8fbbec"></i></div><b>3.3초</b></div><div class="bar"><span>캐시 + 목록 축소</span><div><i style="width:11.3%;background:#2a78d6"></i></div><b>1.4초</b></div></section></div>
+<p class="method">조회 전용 부하 테스트(예약 요청 없음) · 응답 크기 232KB → 137KB · 8GB 노트북 한 대에서 앱·Oracle·Redis(Docker)와 k6를 함께 실행 · 실제 데이터 분포를 본뜬 가상 데이터(숙소 214곳 중 193곳에 평균 313자 소개글) · DB 커넥션 풀 50개 · 1분씩 3회의 중앙값</p>
