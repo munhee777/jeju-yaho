@@ -25,6 +25,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Queue;
 import java.util.concurrent.atomic.LongAdder;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,6 +74,7 @@ class StayListLoadTest extends IntegrationTestSupport {
         List<String> report = new ArrayList<>(List.of(
                 "run\tcache\treservationsPerSec\treserved\treserveFailed\thitRate\trequests\trps\tavgMs\tp95Ms\thttpFailed\tbytesPerResponse"));
 
+        List<String> inconsistencies = new ArrayList<>();
         for (boolean cache : new boolean[]{false, true}) {
             clearCache();
             k6(cache, "20s"); // JVM·DB 예열
@@ -97,6 +99,18 @@ class StayListLoadTest extends IntegrationTestSupport {
                         writer.reasons.forEach((reason, count) -> System.out.println("[예약 실패] " + line.split("\t")[1] + " " + rate + "/s " + count.sum() + "건: " + reason));
                         report.add(line);
                         System.out.println("[측정] " + line);
+                        // 밀린 예약까지 끝난 뒤: 성공 응답 수 = DB 예약 수 = 줄어든 재고여야 한다
+                        int succeeded = writer.success.get();
+                        int rows = jdbc.queryForObject("SELECT COUNT(*) FROM RESERVATION", Integer.class);
+                        int sold = jdbc.queryForObject("SELECT SUM(1000 - AVAILABLE_COUNT) FROM ROOM_INVENTORY", Integer.class);
+                        List<Long> t = writer.millis.stream().sorted().toList();
+                        if (!t.isEmpty()) System.out.println("[예약 시간] " + (cache ? "on" : "off") + " p50 " + t.get(t.size() / 2) + "ms p95 " + t.get(t.size() * 95 / 100)
+                                + "ms max " + t.get(t.size() - 1) + "ms, 실패 " + writer.failed.get() + "건 중 같은 객실 처리 중 " + writer.failedWithSameRoom.get() + "건, 커넥션 대기 최대 " + writer.maxPoolWaiting.get());
+                        String consistency = "성공 " + succeeded + " / DB 예약 " + rows + " / 줄어든 재고 " + sold;
+                        System.out.println("[정합성] " + run + " " + (cache ? "on " : "off ") + rate + "/s " + consistency);
+                        if (succeeded != rows || rows != sold) {
+                            inconsistencies.add(consistency);
+                        }
                     }
                     Files.write(Path.of(MAIN_ONLY ? "build/stay-main-load.tsv" : "build/stay-list-load.tsv"), report);
                     jdbc.update("DELETE FROM RESERVATION");
@@ -104,6 +118,7 @@ class StayListLoadTest extends IntegrationTestSupport {
                 }
             }
         }
+        assertThat(inconsistencies).as("예약 정합성이 깨진 구간").isEmpty();
     }
 
     /** 이전 구간의 캐시를 비운다. 예열 전에만 부른다. 본 측정 직전에 비우면 모든 요청이 빈 캐시로 한꺼번에 몰린다. */
@@ -161,6 +176,11 @@ class StayListLoadTest extends IntegrationTestSupport {
         private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
         private final ExecutorService workers = Executors.newFixedThreadPool(100);
 
+        final Map<Long, AtomicInteger> inFlight = new ConcurrentHashMap<>();
+        final Queue<Long> millis = new ConcurrentLinkedQueue<>();
+        final AtomicInteger failedWithSameRoom = new AtomicInteger();
+        final AtomicInteger maxPoolWaiting = new AtomicInteger();
+
         Writer(int perSecond) {
             if (perSecond == 0) {
                 return;
@@ -169,12 +189,28 @@ class StayListLoadTest extends IntegrationTestSupport {
                 try {
                     Long roomId = roomIds.get(ThreadLocalRandom.current().nextInt(roomIds.size()));
                     LocalDate checkIn = today.plusDays(1 + ThreadLocalRandom.current().nextInt(15));
-                    lockFacade.reservePendingWithLock(memberId, roomId, checkIn, checkIn.plusDays(1));
+                    AtomicInteger room = inFlight.computeIfAbsent(roomId, k -> new AtomicInteger());
+                    boolean overlap = room.getAndIncrement() > 0;
+                    long started = System.currentTimeMillis();
+                    try {
+                        lockFacade.reservePendingWithLock(memberId, roomId, checkIn, checkIn.plusDays(1));
+                    } catch (Exception e) {
+                        if (overlap) failedWithSameRoom.incrementAndGet();
+                        throw e;
+                    } finally {
+                        room.decrementAndGet();
+                        millis.add(System.currentTimeMillis() - started);
+                        var pool = ((com.zaxxer.hikari.HikariDataSource) jdbc.getDataSource()).getHikariPoolMXBean();
+                        maxPoolWaiting.accumulateAndGet(pool.getThreadsAwaitingConnection(), Math::max);
+                    }
                     success.incrementAndGet();
                 } catch (Exception e) {
                     failed.incrementAndGet();
                     String reason = e.getClass().getSimpleName() + " " + String.valueOf(e.getMessage()).lines().findFirst().orElse("");
-                    reasons.computeIfAbsent(reason.substring(0, Math.min(160, reason.length())), k -> new LongAdder()).increment();
+                    reasons.computeIfAbsent(reason.substring(0, Math.min(160, reason.length())), k -> {
+                        e.printStackTrace(System.out); // 어느 단계에서 났는지는 처음 한 건의 전체 원인으로 확인한다
+                        return new LongAdder();
+                    }).increment();
                 }
             }), 0, 1_000_000 / perSecond, TimeUnit.MICROSECONDS);
         }
@@ -183,7 +219,7 @@ class StayListLoadTest extends IntegrationTestSupport {
         public void close() throws InterruptedException {
             timer.shutdownNow();
             workers.shutdown();
-            workers.awaitTermination(30, TimeUnit.SECONDS);
+            assertThat(workers.awaitTermination(60, TimeUnit.SECONDS)).as("밀린 예약 처리 종료").isTrue();
         }
     }
 
@@ -228,7 +264,22 @@ class StayListLoadTest extends IntegrationTestSupport {
         }
 
         public <T> T get(Object key, Class<T> type) { throw new UnsupportedOperationException(); }
-        public <T> T get(Object key, Callable<T> loader) { throw new UnsupportedOperationException(); }
+        public <T> T get(Object key, Callable<T> loader) {
+            if (!cacheEnabled.get()) {
+                try {
+                    return loader.call();
+                } catch (Exception e) {
+                    throw new ValueRetrievalException(key, loader, e);
+                }
+            }
+            AtomicBoolean loaded = new AtomicBoolean();
+            T value = target.get(key, () -> {
+                loaded.set(true);
+                return loader.call();
+            });
+            (loaded.get() ? misses : hits).increment();
+            return value;
+        }
         public void put(Object key, Object value) { if (cacheEnabled.get()) target.put(key, value); }
         public void evict(Object key) { if (cacheEnabled.get()) target.evict(key); }
         public void clear() { if (cacheEnabled.get()) target.clear(); }
