@@ -57,7 +57,7 @@ dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-databind'
 
     // Redis 및 Redisson 분산 락 라이브러리
-    implementation 'org.redisson:redisson:3.27.0'
+    implementation 'org.redisson:redisson:3.52.0'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     // AI 챗봇 (OpenAI + Tool Calling)
     implementation platform('org.springframework.ai:spring-ai-bom:2.0.3')

@@ -11,6 +11,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -28,7 +29,7 @@ class KakaoRedirectTest {
         when(kakaoAuthService.kakaoLogin("code")).thenReturn(
                 new KakaoAuthService.LoginResult(new AuthDto.TokenResponse("access-value", "refresh-value"), true));
 
-        var headers = authController.kakaoCallback("code").getHeaders();
+        var headers = authController.kakaoCallback("code", new MockHttpServletRequest()).getHeaders();
 
         assertThat(headers.getLocation()).asString()
                 .contains("/oauth/callback?login=success", "setNickname=true")

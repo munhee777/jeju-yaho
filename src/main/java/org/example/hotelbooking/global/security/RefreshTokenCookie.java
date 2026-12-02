@@ -10,19 +10,20 @@ public final class RefreshTokenCookie {
     private RefreshTokenCookie() {
     }
 
-    public static String of(String refreshToken) {
-        return build(refreshToken, Duration.ofDays(7));
+    /** @param secure HTTPS로 접속했는지(request.isSecure()). HTTP에서 Secure 쿠키를 내리면 브라우저가 저장하지 않는다 */
+    public static String of(String refreshToken, boolean secure) {
+        return build(refreshToken, Duration.ofDays(7), secure);
     }
 
     /** 브라우저의 쿠키를 지운다. (로그아웃 · 탈퇴) */
-    public static String expired() {
-        return build("", Duration.ZERO);
+    public static String expired(boolean secure) {
+        return build("", Duration.ZERO, secure);
     }
 
-    private static String build(String value, Duration maxAge) {
+    private static String build(String value, Duration maxAge, boolean secure) {
         return ResponseCookie.from("refreshToken", value)
                 .httpOnly(true)
-                .secure(false) // HTTPS 적용 시 true로 변경
+                .secure(secure)
                 .path("/")
                 .maxAge(maxAge)
                 .sameSite("Lax")

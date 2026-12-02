@@ -1,5 +1,15 @@
 package org.example.hotelbooking;
 
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.example.hotelbooking.domain.accommodation.repository.AccommodationRepository;
 import org.example.hotelbooking.domain.room.entity.Room;
 import org.example.hotelbooking.domain.room.entity.RoomInventory;
@@ -29,6 +39,8 @@ class InventoryReplenishTest extends IntegrationTestSupport {
     @Autowired RoomInventoryRepository inventoryRepository;
     @Autowired AccommodationRepository accommodationRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired RedissonClient redisson;
+    @Autowired ApplicationContext context;
 
     private Long roomId;
 
@@ -61,6 +73,52 @@ class InventoryReplenishTest extends IntegrationTestSupport {
         assertThat(count("INVENTORY_DATE >= ? AND AVAILABLE_COUNT = 4", today)).isEqualTo(RoomService.INVENTORY_DAYS - 1);
         assertThat(count("INVENTORY_DATE = ? AND AVAILABLE_COUNT = 1", today.plusDays(3))).isEqualTo(1);
         assertThat(count("INVENTORY_DATE > ?", today.plusDays(RoomService.INVENTORY_DAYS - 1))).isZero();
+    }
+
+    @Test
+    @DisplayName("다른 서버가 재고를 만드는 중이면 시작 때의 재고 생성은 건너뛴다")
+    void skippedWhileAnotherServerRuns() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+        String contentId = jdbc.queryForObject("SELECT MIN(CONTENT_ID) FROM ACCOMMODATION", String.class);
+        Room room = roomRepository.save(Room.builder()
+                .accommodation(accommodationRepository.findById(contentId).orElseThrow())
+                .roomTitle("재고 생성 락 테스트 객실")
+                .pricePerNight(10_000)
+                .build());
+        roomId = room.getRoomId();
+        inventoryRepository.save(inventory(room, today.minusDays(1), 4)); // 최대 재고를 알 수 있어야 채운다
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(1);
+        CompletableFuture<Void> otherServer = CompletableFuture.runAsync(() -> {
+            RLock lock = redisson.getLock("scheduler:inventory-replenish");
+            lock.lock();
+            try {
+                locked.countDown();
+                done.await(30, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            } finally {
+                lock.unlock();
+            }
+        });
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            startUp();
+            assertThat(count("INVENTORY_DATE >= ?", today)).as("락을 쥔 동안 만든 재고").isZero();
+        } finally {
+            done.countDown();
+            otherServer.get(10, TimeUnit.SECONDS);
+        }
+
+        startUp();
+
+        assertThat(count("INVENTORY_DATE >= ?", today)).isEqualTo(RoomService.INVENTORY_DAYS);
+    }
+
+    /** 서버가 시작될 때 보내는 이벤트를 직접 보낸다 */
+    private void startUp() {
+        context.publishEvent(new ApplicationReadyEvent(
+                new SpringApplication(), new String[0], (ConfigurableApplicationContext) context, Duration.ZERO));
     }
 
     private RoomInventory inventory(Room room, LocalDate date, int count) {

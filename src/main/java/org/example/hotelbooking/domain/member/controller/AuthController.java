@@ -42,21 +42,21 @@ public class AuthController {
         // X-Forwarded-For는 누구나 꾸며 보낼 수 있어 직접 읽지 않는다. 프록시 뒤에 두면 server.forward-headers-strategy 설정이 필요하다
         AuthDto.TokenResponse tokenResponse = authService.login(request, servletRequest.getRemoteAddr());
 
-        response.addHeader(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokenResponse.getRefreshToken()));
+        response.addHeader(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokenResponse.getRefreshToken(), servletRequest.isSecure()));
 
         return ResponseEntity.ok(tokenResponse);
     }
 
     // 💡 수정한 부분: 하드코딩 대신 appDomain을 사용하여 동적으로 리다이렉트!
     @GetMapping("/kakao/callback")
-    public ResponseEntity<Void> kakaoCallback(@RequestParam String code) {
+    public ResponseEntity<Void> kakaoCallback(@RequestParam String code, HttpServletRequest servletRequest) {
         HttpHeaders headers = new HttpHeaders();
         try {
             KakaoAuthService.LoginResult result = kakaoAuthService.kakaoLogin(code);
             AuthDto.TokenResponse tokens = result.tokens();
 
             // 토큰은 주소에 싣지 않는다(방문 기록·서버 로그에 남음). 프론트가 이 쿠키로 액세스 토큰을 발급받는다
-            headers.add(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken()));
+            headers.add(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken(), servletRequest.isSecure()));
             String nicknameParam = result.needsNickname() ? "&setNickname=true" : "";
             headers.setLocation(URI.create(appDomain + "/oauth/callback?login=success" + nicknameParam));
         } catch (Exception e) {
@@ -70,7 +70,7 @@ public class AuthController {
     // 💡 Refresh Token은 이제 Request Body가 아닌 쿠키에서 읽어옵니다.
     @PostMapping("/refresh")
     public ResponseEntity<AuthDto.TokenResponse> refresh(
-            @CookieValue(value = "refreshToken", required = false) String refreshToken) {
+            @CookieValue(value = "refreshToken", required = false) String refreshToken, HttpServletRequest servletRequest) {
 
         if (refreshToken == null || refreshToken.isBlank()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -79,23 +79,25 @@ public class AuthController {
         AuthDto.TokenResponse newTokens = authService.reissueToken(refreshToken);
         ResponseEntity.BodyBuilder response = ResponseEntity.ok();
         if (newTokens.getRefreshToken() != null) {
-            response.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(newTokens.getRefreshToken()));
+            response.header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(newTokens.getRefreshToken(), servletRequest.isSecure()));
         }
         return response.body(newTokens);
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@CookieValue(value = "refreshToken", required = false) String refreshToken) {
+    public ResponseEntity<Void> logout(@CookieValue(value = "refreshToken", required = false) String refreshToken,
+                                       HttpServletRequest servletRequest) {
         authService.logout(refreshToken);
         return ResponseEntity.noContent()
-                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired())
+                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired(servletRequest.isSecure()))
                 .build();
     }
 
     @PostMapping("/apply-host")
     public ResponseEntity<AuthDto.TokenResponse> applyHost(
             @RequestBody AuthDto.HostApplyRequest request,
-            @AuthenticationPrincipal String email
+            @AuthenticationPrincipal String email,
+            HttpServletRequest servletRequest
     ) {
         if (email == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -103,7 +105,7 @@ public class AuthController {
         // 💡 AuthService가 이미 2개가 담긴 TokenResponse를 주니까 그대로 받아서 넘깁니다!
         AuthDto.TokenResponse tokens = authService.upgradeToHost(email, request.getBusinessNo());
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken()))
+                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken(), servletRequest.isSecure()))
                 .body(tokens);
     }
 }

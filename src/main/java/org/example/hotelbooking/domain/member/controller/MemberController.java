@@ -1,5 +1,6 @@
 package org.example.hotelbooking.domain.member.controller; // 패키지 경로는 본인 프로젝트에 맞게 수정하세요.
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.example.hotelbooking.domain.member.dto.AuthDto;
 import org.example.hotelbooking.domain.member.dto.MemberDto;
@@ -61,35 +62,36 @@ public class MemberController {
             @AuthenticationPrincipal String email,
             // 💡 1. 서비스 코드와 동일하게 ProfileRequest로 맞춰줍니다.
             // (만약 MemberDto 안에 있는 클래스라면 MemberDto.ProfileRequest 로 적어주세요)
-            @RequestBody MemberDto.UpdateRequest request
+            @RequestBody MemberDto.UpdateRequest request,
+            HttpServletRequest servletRequest
     ) {
         // 💡 2. String 1개가 아니라, 서비스가 주는 토큰 2개 꾸러미를 그대로 받습니다.
         AuthDto.TokenResponse tokens = memberService.updateProfile(email, request);
 
         // 💡 3. 새로 포장할 필요 없이 꾸러미(tokens)를 바로 응답으로 넘겨줍니다!
-        return withRefreshCookie(tokens);
+        return withRefreshCookie(tokens, servletRequest);
     }
 
     // 💡 숙소 관리자 탈퇴 (보유 숙소/예약 존재 시 400 에러와 사유 메시지 반환)
     @PatchMapping("/me/downgrade-host")
-    public ResponseEntity<?> downgradeHost(@AuthenticationPrincipal String email) {
+    public ResponseEntity<?> downgradeHost(@AuthenticationPrincipal String email, HttpServletRequest servletRequest) {
         // 💡 여기도 String 하나만 받던 것을 TokenResponse 꾸러미로 받도록 수정!
         AuthDto.TokenResponse tokens = memberService.downgradeHost(email);
-        return withRefreshCookie(tokens);
+        return withRefreshCookie(tokens, servletRequest);
     }
 
-    private ResponseEntity<AuthDto.TokenResponse> withRefreshCookie(AuthDto.TokenResponse tokens) {
+    private ResponseEntity<AuthDto.TokenResponse> withRefreshCookie(AuthDto.TokenResponse tokens, HttpServletRequest request) {
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken()))
+                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.of(tokens.getRefreshToken(), request.isSecure()))
                 .body(tokens);
     }
 
     // 💡 회원 탈퇴 API
     @DeleteMapping("/me")
-    public ResponseEntity<?> withdrawMember(@AuthenticationPrincipal String email) {
+    public ResponseEntity<?> withdrawMember(@AuthenticationPrincipal String email, HttpServletRequest servletRequest) {
         memberService.withdrawMember(email);
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired())
+                .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.expired(servletRequest.isSecure()))
                 .body(Map.of("message", "회원 탈퇴가 완료되었습니다. 그동안 이용해 주셔서 감사합니다."));
     }
 }

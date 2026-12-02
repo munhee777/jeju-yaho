@@ -119,6 +119,25 @@ class AuthSessionTest extends IntegrationTestSupport {
         assertThat(loginFrom("203.0.113.9", right).statusCode()).isEqualTo(200);
     }
 
+    @Test
+    @DisplayName("HTTPS로 접속했을 때만 리프레시 쿠키에 Secure를 붙인다")
+    void refreshCookieIsSecureOnlyOverHttps() throws Exception {
+        String right = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+
+        String overHttp = loginFrom("203.0.113.20", right).headers().firstValue("set-cookie").orElseThrow();
+        String overHttps = loginFromProxy("203.0.113.21", "https", right).headers().firstValue("set-cookie").orElseThrow();
+
+        assertThat(overHttp).doesNotContain("Secure");
+        assertThat(overHttps).contains("Secure", "HttpOnly");
+    }
+
+    private HttpResponse<String> loginFromProxy(String clientIp, String protocol, String body) throws Exception {
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
+                .header("Content-Type", "application/json").header("X-Forwarded-For", clientIp)
+                .header("X-Forwarded-Proto", protocol)
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private HttpResponse<String> loginFrom(String clientIp, String body) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/login"))
                 .header("Content-Type", "application/json").header("X-Forwarded-For", clientIp)

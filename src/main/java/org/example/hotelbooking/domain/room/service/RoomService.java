@@ -12,9 +12,6 @@ import org.example.hotelbooking.domain.room.entity.RoomInventory;
 import org.example.hotelbooking.domain.room.repository.RoomImageRepository;
 import org.example.hotelbooking.domain.room.repository.RoomInventoryRepository;
 import org.example.hotelbooking.domain.room.repository.RoomRepository;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,10 +43,8 @@ public class RoomService {
                 .collect(Collectors.toList());
     }
 
-    // 시간이 지나도 항상 90일 치가 판매되도록 매일 자정(한국 시간)에 채운다.
-    // 서버 시작 때도 실행해, 꺼져 있던 동안 빠진 날짜를 메운다. 동시에 실행돼도 유니크 인덱스가 중복을 막는다.
-    @EventListener(ApplicationReadyEvent.class)
-    @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Seoul")
+    // 시간이 지나도 항상 90일 치가 판매되도록 빠진 날짜를 채운다. 실행 시점과 서버 간 중복 방지는
+    // InventoryReplenishScheduler가 맡는다. 동시에 실행돼도 유니크 인덱스가 중복을 막는다.
     @Transactional
     @CacheEvict(value = "stayListCache", allEntries = true)
     public void replenishInventory() {
