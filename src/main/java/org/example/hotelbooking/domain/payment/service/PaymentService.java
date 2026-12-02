@@ -310,7 +310,7 @@ public class PaymentService {
             tossPaymentService.cancelPayment(paymentKey, reason);
             return true;
         } catch (RuntimeException e) {
-            log.error("❌ 자동 환불 실패 - 수동 환불 필요. paymentKey: {}", paymentKey, e);
+            log.error("❌ 자동 환불 실패 - 환불 필요 상태로 두고 스케줄러가 다시 시도합니다. paymentKey: {}", paymentKey, e);
             return false;
         }
     }
