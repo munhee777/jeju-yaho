@@ -35,7 +35,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
@@ -311,6 +314,7 @@ class PaymentUncertainResultTest extends IntegrationTestSupport {
         assertThat(sentMails()).as("롤백 뒤 메일 수").isZero();
 
         reservationService.confirmPending(orderId, PAYMENT_KEY);
+        verify(mailService, timeout(5_000)).sendConfirmationOnce(any()); // 커밋 뒤 아웃박스에서 보낸다
         assertThat(sentMails()).as("커밋 뒤 메일 수").isEqualTo(1);
     }
 
@@ -540,7 +544,7 @@ class PaymentUncertainResultTest extends IntegrationTestSupport {
 
     private long sentMails() {
         return mockingDetails(mailService).getInvocations().stream()
-                .filter(i -> i.getMethod().getName().equals("sendReservationConfirmation")).count();
+                .filter(i -> i.getMethod().getName().equals("sendConfirmationOnce")).count();
     }
 
     private Throwable confirmOrder() {

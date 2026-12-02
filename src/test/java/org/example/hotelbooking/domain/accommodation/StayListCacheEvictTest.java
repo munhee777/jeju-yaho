@@ -5,6 +5,7 @@ import org.example.hotelbooking.domain.accommodation.repository.AccommodationRep
 import org.example.hotelbooking.domain.accommodation.service.StayService;
 import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.member.service.MailService;
+import org.example.hotelbooking.domain.reservation.outbox.ReservationMailOutbox;
 import org.example.hotelbooking.domain.reservation.entity.Reservation;
 import org.example.hotelbooking.domain.reservation.repository.ReservationRepository;
 import org.example.hotelbooking.domain.reservation.service.ReservationService;
@@ -52,6 +53,7 @@ class StayListCacheEvictTest {
     @MockitoBean MemberRepository memberRepository;
     @MockitoBean ReviewRepository reviewRepository;
     @MockitoBean MailService mailService;
+    @MockitoBean ReservationMailOutbox mailOutbox;
     @MockitoBean EntityManager entityManager;
 
     @Autowired StayService stayService;

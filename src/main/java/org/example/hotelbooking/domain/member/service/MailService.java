@@ -65,7 +65,12 @@ public class MailService {
         }
     }
 
-    // 💡 2. [신규 추가] 숙소 예약 완료 안내 이메일 발송 (비동기 처리)
+    public record ReservationConfirmation(
+            String toEmail, String guestName, Long reservationId, String contentId, String stayTitle,
+            String stayAddr, String stayTel, String checkinTime, String checkoutTime, String roomTitle,
+            LocalDate checkInDate, LocalDate checkOutDate, Integer totalPrice) {}
+
+    // 💡 2. 숙소 예약 완료 안내 이메일. 아웃박스 테이블이 없을 때의 대체 경로: 메모리에서 3번 시도한다 (비동기)
     @Async
     public void sendReservationConfirmation(
             String toEmail,
@@ -82,61 +87,68 @@ public class MailService {
             LocalDate checkOutDate,
             Integer totalPrice
     ) {
-        // 카카오 가짜 이메일(@hotel.com)인 경우 실제 발송 생략
-        if (toEmail == null || (toEmail.startsWith("kakao_") && toEmail.endsWith("@hotel.com"))) {
-            log.info("소셜 로그인 가짜 이메일 계정이므로 예약 확인 메일 발송을 생략합니다: {}", toEmail);
-            return;
-        }
-
+        ReservationConfirmation confirmation = new ReservationConfirmation(toEmail, guestName, reservationId, contentId,
+                stayTitle, stayAddr, stayTel, checkinTime, checkoutTime, roomTitle, checkInDate, checkOutDate, totalPrice);
         for (int attempt = 1; attempt <= CONFIRMATION_ATTEMPTS; attempt++) {
-            MimeMessage mimeMessage = javaMailSender.createMimeMessage();
-
-            try {
-                MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, false, "UTF-8");
-
-                helper.setFrom(fromEmail, "제주 야호");
-                helper.setTo(toEmail);
-                helper.setSubject("[제주 야호] '" + stayTitle + "' 숙소 예약이 확정되었습니다.");
-
-                long nights = Math.max(1, ChronoUnit.DAYS.between(checkInDate, checkOutDate));
-                String reservationNo = "#" + checkInDate.toString().replace("-", "") + "-" + String.format("%04d", reservationId);
-                String formattedPrice = NumberFormat.getNumberInstance(Locale.KOREA).format(totalPrice != null ? totalPrice : 0) + "원";
-
-                Context context = new Context();
-                context.setVariable("guestName", guestName);
-                context.setVariable("reservationNo", reservationNo);
-                context.setVariable("stayTitle", stayTitle);
-                context.setVariable("stayAddr", stayAddr != null ? stayAddr : "제주특별자치도");
-                context.setVariable("stayTel", stayTel != null ? stayTel : "숙소 문의");
-                context.setVariable("checkinTime", checkinTime != null ? checkinTime : "15:00");
-                context.setVariable("checkoutTime", checkoutTime != null ? checkoutTime : "11:00");
-                context.setVariable("roomTitle", roomTitle);
-                context.setVariable("checkInDate", checkInDate.toString());
-                context.setVariable("checkOutDate", checkOutDate.toString());
-                context.setVariable("nights", nights);
-                context.setVariable("totalPriceFormatted", formattedPrice);
-
-                // 💡 Localhost 프론트엔드 바로가기 링크 세팅
-                context.setVariable("myReservationsUrl", appDomain + "/my-reservations");
-                context.setVariable("stayDetailUrl", appDomain + "/stays/" + contentId);
-
-                String htmlContent = templateEngine.process("mail/reservation-confirm", context);
-                helper.setText(htmlContent, true);
-
-                javaMailSender.send(mimeMessage);
-                log.info("✅ 예약 확정 이메일 발송 완료 -> 수신자: {}, 예약번호: {}", toEmail, reservationNo);
+            if (sendConfirmationOnce(confirmation)) {
                 return;
-
-            } catch (Exception e) {
-                // 이메일 발송 실패가 예약을 실패로 바꾸지 않도록 여기서 처리한다
-                log.error("❌ 예약 확정 이메일 발송 실패 {}/{}회 (예약번호 ID: {}): {}",
-                        attempt, CONFIRMATION_ATTEMPTS, reservationId, e.getMessage());
             }
+            log.error("❌ 예약 확정 이메일 발송 실패 {}/{}회 (예약 ID: {})", attempt, CONFIRMATION_ATTEMPTS, reservationId);
             if (attempt < CONFIRMATION_ATTEMPTS && !pause(Duration.ofSeconds(2L * attempt))) {
                 break;
             }
         }
         sendAdminAlert("예약 확정 메일 발송 실패", "예약 ID " + reservationId + "의 확정 메일을 보내지 못했습니다.");
+    }
+
+    /** 한 번 보낸다. 보냈거나 보낼 필요가 없으면 true, 실패하면 false. (다시 보내는 것은 호출한 쪽이 정한다) */
+    public boolean sendConfirmationOnce(ReservationConfirmation c) {
+        // 카카오 가짜 이메일(@hotel.com)인 경우 실제 발송 생략
+        if (c.toEmail() == null || (c.toEmail().startsWith("kakao_") && c.toEmail().endsWith("@hotel.com"))) {
+            log.info("소셜 로그인 가짜 이메일 계정이므로 예약 확인 메일 발송을 생략합니다: {}", c.toEmail());
+            return true;
+        }
+
+        MimeMessage mimeMessage = javaMailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, false, "UTF-8");
+
+            helper.setFrom(fromEmail, "제주 야호");
+            helper.setTo(c.toEmail());
+            helper.setSubject("[제주 야호] '" + c.stayTitle() + "' 숙소 예약이 확정되었습니다.");
+
+            long nights = Math.max(1, ChronoUnit.DAYS.between(c.checkInDate(), c.checkOutDate()));
+            String reservationNo = "#" + c.checkInDate().toString().replace("-", "") + "-" + String.format("%04d", c.reservationId());
+            String formattedPrice = NumberFormat.getNumberInstance(Locale.KOREA).format(c.totalPrice() != null ? c.totalPrice() : 0) + "원";
+
+            Context context = new Context();
+            context.setVariable("guestName", c.guestName());
+            context.setVariable("reservationNo", reservationNo);
+            context.setVariable("stayTitle", c.stayTitle());
+            context.setVariable("stayAddr", c.stayAddr() != null ? c.stayAddr() : "제주특별자치도");
+            context.setVariable("stayTel", c.stayTel() != null ? c.stayTel() : "숙소 문의");
+            context.setVariable("checkinTime", c.checkinTime() != null ? c.checkinTime() : "15:00");
+            context.setVariable("checkoutTime", c.checkoutTime() != null ? c.checkoutTime() : "11:00");
+            context.setVariable("roomTitle", c.roomTitle());
+            context.setVariable("checkInDate", c.checkInDate().toString());
+            context.setVariable("checkOutDate", c.checkOutDate().toString());
+            context.setVariable("nights", nights);
+            context.setVariable("totalPriceFormatted", formattedPrice);
+
+            // 💡 프론트엔드 바로가기 링크 세팅
+            context.setVariable("myReservationsUrl", appDomain + "/my-reservations");
+            context.setVariable("stayDetailUrl", appDomain + "/stays/" + c.contentId());
+
+            String htmlContent = templateEngine.process("mail/reservation-confirm", context);
+            helper.setText(htmlContent, true);
+
+            javaMailSender.send(mimeMessage);
+            log.info("✅ 예약 확정 이메일 발송 완료 -> 수신자: {}, 예약번호: {}", c.toEmail(), reservationNo);
+            return true;
+        } catch (Exception e) {
+            log.error("❌ 예약 확정 이메일 발송 실패 (수신자: {}): {}", c.toEmail(), e.getMessage());
+            return false;
+        }
     }
 
     private static boolean pause(Duration duration) {

@@ -184,6 +184,8 @@ docker exec -i oracle21c sqlplus -s -L "host/\"$APP_USER_PASSWORD\"@//localhost:
 grep 'INTO ROLES' src/test/resources/seed.sql | docker exec -i oracle21c sqlplus -s -L "host/\"$APP_USER_PASSWORD\"@//localhost:1521/XEPDB1"
 ```
 
+이미 만들어 둔 DB를 계속 쓴다면 위 스키마를 다시 실행하지 말고, [docs/sql](docs/sql)의 변경 파일을 번호 순으로 실행합니다. `spring.jpa.hibernate.ddl-auto=validate`라서 컬럼을 추가하는 변경(001, 002)은 앱 배포 전에 먼저 실행해야 합니다. 004(메일 아웃박스 테이블)는 없어도 앱이 시작되지만 서버가 꺼지면 메일 재시도가 사라지므로 함께 실행하는 것을 권장합니다.
+
 4. **실행:** `http://localhost:8080`으로 접속합니다.
 
 ```bash

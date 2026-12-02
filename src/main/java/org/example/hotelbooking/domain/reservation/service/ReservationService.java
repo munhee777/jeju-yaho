@@ -9,6 +9,7 @@ import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.member.service.MailService;
 import org.example.hotelbooking.domain.reservation.dto.ReservationDto;
 import org.example.hotelbooking.domain.reservation.entity.Reservation;
+import org.example.hotelbooking.domain.reservation.outbox.ReservationMailOutbox;
 import org.example.hotelbooking.domain.reservation.policy.RefundPolicy;
 import org.example.hotelbooking.domain.reservation.repository.ReservationRepository;
 import org.example.hotelbooking.domain.review.repository.ReviewRepository;
@@ -42,6 +43,7 @@ public class ReservationService {
     private final RoomRepository roomRepository;
     private final ReviewRepository reviewRepository;
     private final MailService mailService;
+    private final ReservationMailOutbox mailOutbox;
     private final EntityManager entityManager;
 
     // 결제 대기(PENDING) 상태로 재고를 잡아두는 시간
@@ -173,10 +175,16 @@ public class ReservationService {
         Hibernate.initialize(member);
         Hibernate.initialize(room);
         Hibernate.initialize(accom);
-        // 커밋 전에 보내면, 저장이 실패해 환불되는 예약에도 확정 메일이 나간다
+        // 메일은 확정과 같은 트랜잭션에서 아웃박스에 저장하고, 커밋 뒤에 보낸다. 커밋 전에 보내면
+        // 저장이 실패해 환불되는 예약에도 확정 메일이 나간다. 테이블이 아직 없으면 기존 방식으로 보낸다
+        boolean queued = mailOutbox.enqueue(reservation.getReservationId());
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
+                if (queued) {
+                    mailOutbox.processLater(reservation.getReservationId());
+                    return;
+                }
                 mailService.sendReservationConfirmation(
                         member.getEmail(),
                         member.getName(),
