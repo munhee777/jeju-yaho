@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>제주 야호 화면 미리보기</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f7f8; color: #123f4b; text-align: center; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 22px; }
+  nav, .move { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 0; }
+  button { font: inherit; padding: 8px 16px; border: 1px solid #c9d8dc; border-radius: 999px; background: #fff; color: inherit; cursor: pointer; }
+  button[aria-current="true"] { background: #123f4b; color: #fff; }
+  img { display: block; margin: 0 auto; width: min(100%, (100vh - 260px) * 1.6); height: auto; aspect-ratio: 8 / 5; border: 1px solid #c9d8dc; border-radius: 12px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🌴 제주 야호 화면 미리보기</h1>
+  <nav aria-label="화면 선택"></nav>
+  <img id="shot" src="screenshots/home.jpg" alt="메인 화면">
+  <p id="caption" aria-live="polite"></p>
+  <div class="move">
+    <button id="prev">← 이전</button>
+    <button id="next">다음 →</button>
+  </div>
+  <p><a href="https://github.com/munhee777/jeju-yaho">GitHub 저장소로 돌아가기</a></p>
+</main>
+<script>
+  const screens = [
+    ['home', '메인', '날짜·인원·검색어로 숙소를 찾는 첫 화면'],
+    ['search', '숙소 검색', '지역·종류 필터와 잔여 객실'],
+    ['stay-detail', '숙소 상세', '사진, 체크인 정보, 리뷰'],
+    ['reservation', '예약·결제', '토스페이먼츠 결제 (테스트 환경)'],
+    ['nearby', '주변 관광지', '숙소 반경 20km 관광지 (Redis GEO)'],
+    ['chat', 'AI 챗봇', 'DB에서 조회한 숙소를 근거로 추천 (Spring AI Tool Calling)'],
+  ];
+  const nav = document.querySelector('nav');
+  let current = 0;
+  function show(i) {
+    current = (i + screens.length) % screens.length;
+    const [file, name, text] = screens[current];
+    shot.src = `screenshots/${file}.jpg`;
+    shot.alt = `${name} 화면`;
+    caption.textContent = text;
+    [...nav.children].forEach((b, n) => b.setAttribute('aria-current', n === current));
+    history.replaceState(null, '', `#${file}`);
+  }
+  screens.forEach(([, name], i) => {
+    const b = nav.appendChild(document.createElement('button'));
+    b.textContent = name;
+    b.onclick = () => show(i);
+  });
+  prev.onclick = () => show(current - 1);
+  next.onclick = () => show(current + 1);
+  addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') show(current - 1);
+    if (e.key === 'ArrowRight') show(current + 1);
+  });
+  show(Math.max(0, screens.findIndex(([file]) => `#${file}` === location.hash)));
+</script>
+</body>
+</html>

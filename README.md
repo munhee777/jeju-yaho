@@ -11,36 +11,10 @@
 
 ## 📸 화면 미리보기
 
-배포 없이도 볼 수 있도록 로컬에서 실행한 현재 화면을 담았습니다.
-
 <div align="center">
-<img src="docs/screenshots/home.jpg" width="820" alt="메인 화면">
+<a href="https://munhee777.github.io/jeju-yaho/"><img src="docs/screenshots/home.jpg" width="820" alt="메인 화면"></a>
+<p><a href="https://munhee777.github.io/jeju-yaho/"><b>▶ 화면 미리보기</b></a><br>숙소 검색 · 상세 · 예약·결제 · 주변 관광지 · AI 챗봇을 배포 없이 넘겨볼 수 있습니다.</p>
 </div>
-
-<table>
-<tr>
-<td width="50%"><img src="docs/screenshots/search.jpg" alt="숙소 검색 화면"></td>
-<td width="50%"><img src="docs/screenshots/stay-detail.jpg" alt="숙소 상세 화면"></td>
-</tr>
-<tr>
-<td align="center">숙소 검색: 지역·종류 필터, 잔여 객실</td>
-<td align="center">숙소 상세: 사진, 체크인 정보, 리뷰</td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/reservation.jpg" alt="예약 및 결제 화면"></td>
-<td><img src="docs/screenshots/nearby.jpg" alt="주변 관광지 화면"></td>
-</tr>
-<tr>
-<td align="center">예약·결제: 토스페이먼츠 (테스트 환경)</td>
-<td align="center">주변 관광지: 숙소 반경 20km (Redis GEO)</td>
-</tr>
-<tr>
-<td colspan="2" align="center"><img src="docs/screenshots/chat.jpg" width="820" alt="AI 챗봇 화면"></td>
-</tr>
-<tr>
-<td colspan="2" align="center">AI 챗봇: DB에서 조회한 숙소를 근거로 추천 (Spring AI Tool Calling)</td>
-</tr>
-</table>
 
 ---
 
