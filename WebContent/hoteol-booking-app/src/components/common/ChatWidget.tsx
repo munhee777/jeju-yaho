@@ -176,7 +176,8 @@ export function ChatWidget() {
                                     borderTopRightRadius: msg.sender === 'user' ? '2px' : '14px',
                                     whiteSpace: 'pre-line'
                                 }}>
-                                    {msg.text}
+                                    {/* 모델이 쓰는 마크다운 중 제목(#)은 기호를 지우고 **굵게**만 처리한다 */}
+                                    {msg.text.replace(/^#{1,6}\s+/gm, '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}
                                 </div>
                             </div>
                         ))}
