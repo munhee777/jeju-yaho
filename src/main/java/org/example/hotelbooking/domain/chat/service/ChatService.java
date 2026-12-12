@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -19,6 +20,11 @@ public class ChatService {
     // 이력은 브라우저가 보내는 값이라 개수와 길이를 서버에서 제한한다
     private static final int MAX_HISTORY = 10;
     private static final int MAX_HISTORY_TEXT = 2_000;
+
+    // 프롬프트로 금지해도 모델이 없는 주소를 지어낼 때가 있어 응답에서 지운다
+    private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[([^\\]]*)]\\([^)]*\\)");
+    private static final Pattern URL = Pattern.compile(
+            "(?:https?://|www\\.)[A-Za-z0-9._~:/?#@!$&'*+,;=%-]+(?<![.,!?:;])|\\b[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:com|net|kr)\\b(?:/[A-Za-z0-9._~/?#=&%-]*)?");
 
     // 💡 챗봇의 퀄리티를 결정하는 초정밀 시스템 프롬프트 세팅
     private static final String SYSTEM_PROMPT = """
@@ -71,17 +77,24 @@ public class ChatService {
 
     public String chat(String userMessage, List<ChatRequest.Turn> history) {
         try {
-            return chatClient.prompt()
+            return removeLinks(chatClient.prompt()
                     .system(SYSTEM_PROMPT.replace("{today}", LocalDate.now(ZoneId.of("Asia/Seoul")).toString()))
                     .messages(toMessages(history))
                     .user(userMessage)
                     .tools(stayChatTools)
                     .call()
-                    .content();
+                    .content());
         } catch (Exception e) {
             log.error("AI 응답 실패", e);
             return "죄송합니다. 현재 AI 서버와 연결이 원활하지 않습니다.";
         }
+    }
+
+    static String removeLinks(String answer) {
+        if (answer == null) {
+            return null;
+        }
+        return URL.matcher(MARKDOWN_LINK.matcher(answer).replaceAll("$1")).replaceAll("숙소 상세 화면");
     }
 
     // user/ai 역할만 받는다 (system 등 다른 역할은 버림)
