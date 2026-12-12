@@ -120,19 +120,9 @@ LOAD_TEST=true ./gradlew test --tests '*ReservationLoadTest'
 
 ## 🏗 구조
 
-```mermaid
-flowchart LR
-    U[브라우저<br/>React SPA] --> S[Spring Boot]
-    S --> O[(Oracle)]
-    S --> R[(Redis<br/>캐시 · 분산 락 · GEO)]
-    S --> T[토스페이먼츠]
-    S --> K[카카오 로그인]
-    S --> W[OpenWeather]
-    S --> A[OpenAI]
-    A -. Tool Calling .-> S
-```
+![제주 야호 시스템 아키텍처](docs/architecture/system.png)
 
-React 빌드 결과물을 Spring Boot가 함께 서빙하는 단일 서버 구조입니다.
+React 빌드 결과물을 Spring Boot가 함께 서빙하는 단일 서버 구조입니다. 다이어그램 원본: [system.html](docs/architecture/system.html)
 
 ```mermaid
 erDiagram
