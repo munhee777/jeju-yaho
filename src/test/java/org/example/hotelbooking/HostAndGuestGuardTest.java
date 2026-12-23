@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -45,7 +46,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -59,6 +62,7 @@ class HostAndGuestGuardTest extends IntegrationTestSupport {
 
     @Autowired WebApplicationContext context;
     @Autowired JdbcTemplate jdbc;
+    @Autowired StringRedisTemplate redis;
     @Autowired MemberRepository members;
     @Autowired RoleRepository roles;
     @Autowired TossPaymentService tossPaymentService;
@@ -222,6 +226,19 @@ class HostAndGuestGuardTest extends IntegrationTestSupport {
             assertThat(verifyCode("wrong").status()).isEqualTo(400);
         }
         assertThat(verifyCode(code).status()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("재설정 코드는 1시간에 5번까지만 보내, 다시 받기를 반복해 시도 횟수를 늘릴 수 없다")
+    void resetCodeResendIsLimited() throws Exception {
+        String body = "{\"email\":\"" + guestEmail + "\"}";
+        for (int i = 0; i < 5; i++) {
+            assertThat(call(HttpMethod.POST, "/api/v1/members/password/code", body).status()).isEqualTo(200);
+            redis.delete("PWD_RESET_LIMIT:" + guestEmail); // 1분이 지난 상황
+        }
+        assertThat(call(HttpMethod.POST, "/api/v1/members/password/code", body).status()).isEqualTo(400);
+        verify(mailService, times(5)).sendAuthCode(eq(guestEmail), anyString());
+        assertThat(redis.getExpire("PWD_RESET_SEND:" + guestEmail)).isBetween(1L, 3600L);
     }
 
     @Test

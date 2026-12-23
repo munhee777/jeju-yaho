@@ -36,6 +36,7 @@ public class MemberService {
     private final JwtTokenProvider jwtTokenProvider;
 
     private static final int RESET_ATTEMPT_LIMIT = 5;
+    private static final int RESET_SEND_LIMIT = 5;
 
     public void sendPasswordResetCode(String email) {
         // 💡 [신규 추가] 1. 이메일 발송 1분 쿨타임(속도 제한) 검증
@@ -51,6 +52,13 @@ public class MemberService {
         // 3. 기존 로직: 소셜 가입자 판별
         if (email.startsWith("kakao_") && email.endsWith("@hotel.com")) {
             throw new IllegalArgumentException("카카오 소셜 로그인으로 가입된 계정입니다. 카카오 로그인을 이용해 주세요.");
+        }
+
+        // 새 코드를 받으면 시도 횟수가 초기화되므로 발송도 1시간에 5번으로 제한한다. 만료를 연장하지 않아야 남이 본인을 계속 막지 못한다
+        String sendKey = "PWD_RESET_SEND:" + email;
+        redisTemplate.opsForValue().setIfAbsent(sendKey, "0", 1, TimeUnit.HOURS);
+        if (redisTemplate.opsForValue().increment(sendKey) > RESET_SEND_LIMIT) {
+            throw new IllegalArgumentException("인증 코드를 너무 많이 요청했습니다. 1시간 후에 다시 시도해 주세요.");
         }
 
         // 4. 인증 코드 생성 및 Redis 저장 (기존 3분)
