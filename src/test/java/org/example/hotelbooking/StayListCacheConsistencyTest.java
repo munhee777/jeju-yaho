@@ -21,6 +21,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class StayListCacheConsistencyTest extends IntegrationTestSupport {
 
-    private static final LocalDate CHECK_IN = LocalDate.of(2027, 4, 1);
+    private static final LocalDate CHECK_IN = LocalDate.now().plusYears(1);
     private static final LocalDate CHECK_OUT = CHECK_IN.plusDays(1);
 
     @Autowired StayService stayService;
@@ -71,6 +73,9 @@ class StayListCacheConsistencyTest extends IntegrationTestSupport {
                 .status("ACTIVE")
                 .build()).getMemberId();
 
+        // 캐시가 크면 비우는 데 시간이 걸린다. 다 비우기 전에 예약이 끝나면 아래 조회가 예전 재고를 읽는다
+        redis.opsForValue().multiSet(IntStream.range(0, 20_000).boxed()
+                .collect(Collectors.toMap(i -> "stayListCache::filler-" + i, i -> "[]")));
         assertThat(remainingRooms()).isEqualTo(3);
         assertThat(redis.keys("stayListCache::*")).as("목록이 Redis에 캐싱됨").isNotEmpty();
 

@@ -24,7 +24,6 @@ import org.redisson.api.RedissonClient;
 import org.redisson.client.RedisException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.RedisConnectionFailureException;
-import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -44,7 +43,7 @@ import static org.mockito.Mockito.*;
 /** DB에 저장된 뒤의 Redis 오류가 예약 결과를 실패로 바꾸지 않는지 확인한다. */
 class ReservationRedisFailureTest extends IntegrationTestSupport {
 
-    private static final LocalDate CHECK_IN = LocalDate.of(2027, 4, 1);
+    private static final LocalDate CHECK_IN = LocalDate.now().plusYears(1);
 
     @Autowired ReservationLockFacade lockFacade;
     @Autowired ReservationService reservationService;
@@ -105,14 +104,12 @@ class ReservationRedisFailureTest extends IntegrationTestSupport {
     @Test
     @DisplayName("예약 저장 뒤 목록 캐시 삭제가 실패해도 예약은 성공으로 응답한다")
     void cacheEvictFailsAfterReserve() {
-        // 캐시 삭제는 비동기 연결을 사용한다
-        ReactiveRedisConnectionFactory reactive = (ReactiveRedisConnectionFactory) redisConnectionFactory;
-        doThrow(new RedisConnectionFailureException("캐시 삭제 실패")).when(reactive).getReactiveConnection();
+        doThrow(new RedisConnectionFailureException("캐시 삭제 실패")).when(redisConnectionFactory).getConnection();
 
         Throwable error = catchThrowable(
                 () -> lockFacade.reservePendingWithLock(member.getMemberId(), roomId, CHECK_IN, CHECK_IN.plusDays(1)));
 
-        verify(reactive, timeout(5_000).atLeastOnce()).getReactiveConnection(); // 실제로 실패를 거쳤는지 확인
+        verify(redisConnectionFactory, atLeastOnce()).getConnection(); // 실제로 실패를 거쳤는지 확인
         assertSavedAndSucceeded("캐시 삭제 실패", error, "PENDING");
     }
 

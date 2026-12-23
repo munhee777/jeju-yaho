@@ -51,8 +51,9 @@ public class RedissonConfig {
                 .entryTtl(Duration.ofMinutes(10));
 
         // allEntries 삭제 시 기본 KEYS 대신 SCAN으로 지워 Redis를 막지 않는다
-        RedisCacheWriter cacheWriter = RedisCacheWriter.nonLockingRedisCacheWriter(
-                redisConnectionFactory, BatchStrategies.scan(1000));
+        // 기본값은 비동기 삭제라, 예약 직후의 조회가 삭제보다 먼저 도착하면 예전 재고를 읽는다. 다 지운 뒤에 응답하게 한다
+        RedisCacheWriter cacheWriter = RedisCacheWriter.create(redisConnectionFactory,
+                writer -> writer.batchStrategy(BatchStrategies.scan(1000)).immediateWrites());
 
         RedisCacheManager cacheManager = new RedisCacheManager(cacheWriter, redisCacheConfiguration) {
             @Override
