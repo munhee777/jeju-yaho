@@ -44,12 +44,22 @@ public class AuthService {
 
     @Transactional
     public void signup(AuthDto.SignupRequest request) {
+        if (isBlank(request.getEmail()) || isBlank(request.getPassword()) || isBlank(request.getName())) {
+            throw new IllegalArgumentException("이메일, 비밀번호, 이름을 모두 입력해 주세요.");
+        }
+        // 카카오 회원에게 붙이는 이메일이다. 남이 먼저 가입하면 그 카카오 회원이 남의 계정으로 로그인된다
+        if (request.getEmail().startsWith("kakao_") && request.getEmail().endsWith("@hotel.com")) {
+            throw new IllegalArgumentException("사용할 수 없는 이메일입니다.");
+        }
         if (memberRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("이미 가입된 이메일입니다.");
         }
 
         // 💡 1. 사업자등록번호 유무에 따라 부여할 권한 결정 (호스트 체크 시 ROLE_HOST, 일반 시 ROLE_USER)
         boolean isHost = request.getBusinessNo() != null && !request.getBusinessNo().trim().isEmpty();
+        if (isHost) {
+            requireUnusedBusinessNo(request.getBusinessNo().trim());
+        }
         String targetRoleName = isHost ? "ROLE_HOST" : "ROLE_USER";
 
         Role assignedRole = roleRepository.findByRoleName(targetRoleName)
@@ -175,8 +185,15 @@ public class AuthService {
     @Transactional
     public AuthDto.TokenResponse upgradeToHost(String email, String businessNo) {
         Member member = memberRepository.findByEmail(email).orElseThrow();
+        if (!"ROLE_USER".equals(member.getRole().getRoleName())) {
+            throw new IllegalArgumentException("일반 회원만 숙소 관리자로 신청할 수 있습니다.");
+        }
+        if (isBlank(businessNo)) {
+            throw new IllegalArgumentException("사업자등록번호를 입력해 주세요.");
+        }
+        requireUnusedBusinessNo(businessNo.trim());
         Role hostRole = roleRepository.findByRoleName("ROLE_HOST").orElseThrow();
-        member.updateToHost(businessNo, hostRole);
+        member.updateToHost(businessNo.trim(), hostRole);
 
         // 호스트 전환 시에도 두 토큰 모두 갱신
         String accessToken = jwtTokenProvider.createToken(member.getEmail(), hostRole.getRoleName(), member.getName());
@@ -184,5 +201,15 @@ public class AuthService {
         redisTemplate.opsForValue().set("RT:" + member.getEmail(), refreshToken, 7, TimeUnit.DAYS);
 
         return new AuthDto.TokenResponse(accessToken, refreshToken);
+    }
+
+    private void requireUnusedBusinessNo(String businessNo) {
+        if (memberRepository.existsByBusinessNo(businessNo)) {
+            throw new IllegalArgumentException("이미 등록된 사업자등록번호입니다.");
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

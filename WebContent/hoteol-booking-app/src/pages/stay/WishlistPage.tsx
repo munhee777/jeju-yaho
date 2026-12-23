@@ -8,11 +8,12 @@ import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { WishlistDateFilterBar} from "../../components/stay/WishlistDateFilterBar.tsx";
 import type { Stay } from '../../types/stay.ts';
 import { getAccessToken } from '../../api/session.ts';
+import { koreaDate } from '../../data/dates.ts';
 
 export function WishlistPage() {
     const navigate = useNavigate();
 
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+    const todayStr = useMemo(() => koreaDate(), []);
 
     const [checkIn, setCheckIn] = useState('');
     const [checkOut, setCheckOut] = useState('');

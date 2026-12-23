@@ -25,7 +25,8 @@ export function PaymentSuccessPage() {
 
         if (!paymentKey || !orderId || !amount) {
             setStatus('error');
-            setErrorMessage('잘못된 접근입니다. 결제 정보가 누락되었습니다.');
+            // 결제창에서 취소·실패하면(/payment/fail) 토스가 사유를 message로 넘긴다
+            setErrorMessage(searchParams.get('message') || '잘못된 접근입니다. 결제 정보가 누락되었습니다.');
             return;
         }
 

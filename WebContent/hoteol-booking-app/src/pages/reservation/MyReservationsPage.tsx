@@ -8,6 +8,7 @@ import { MyReservationCard} from "../../components/reservation/MyReservationCard
 import { ReviewWriteModal} from "../../components/reservation/ReviewWriteModal.tsx";
 import { describeRefund, type RefundQuote } from '../../api/refund.ts';
 import { getAccessToken } from '../../api/session.ts';
+import { koreaDate } from '../../data/dates.ts';
 
 export interface MyReservationItem {
     reservationId: number;
@@ -45,7 +46,7 @@ export function MyReservationsPage() {
     const [cancelingId, setCancelingId] = useState<number | null>(null);
     const [reviewTarget, setReviewTarget] = useState<MyReservationItem | null>(null);
 
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+    const todayStr = useMemo(() => koreaDate(), []);
 
     const loadMyReservations = () => {
         const token = getAccessToken();

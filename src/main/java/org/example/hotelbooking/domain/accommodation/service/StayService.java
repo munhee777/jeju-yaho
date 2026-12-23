@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.hotelbooking.domain.accommodation.dto.StayDetailResponseDto;
 import org.example.hotelbooking.domain.accommodation.dto.StayResponseDto;
 import org.example.hotelbooking.domain.accommodation.entity.Accommodation;
+import org.example.hotelbooking.domain.accommodation.entity.AccommodationStatus;
 import org.example.hotelbooking.domain.accommodation.repository.AccommodationRepository;
 import org.example.hotelbooking.domain.room.entity.Room;
 import org.example.hotelbooking.domain.room.entity.RoomImage;
@@ -17,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +71,7 @@ public class StayService {
     // 💡 [수정] 체크인/체크아웃 날짜를 받아 객실별 잔여 개수 계산
     public StayDetailResponseDto getStayDetail(String contentId, LocalDate checkIn, LocalDate checkOut) {
         Accommodation accommodation = accommodationRepository.findById(contentId)
+                .filter(a -> a.getApprovalStatus() == AccommodationStatus.APPROVED)
                 .orElseThrow(() -> new IllegalArgumentException("숙소를 찾을 수 없습니다. contentId=" + contentId));
 
         // 날짜가 지정되지 않았으면 기본 오늘 체크인 ~ 내일 체크아웃(1박) 기준

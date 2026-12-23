@@ -23,30 +23,3 @@ export type  Stay= {
   basePrice: number;       // 객실 최저가 (원화)
   remainingRooms?: number; // 잔여 객실 수
 };
-
-export type Room = {
-  roomId: number;
-  contentId: string;
-  roomTitle?: string;
-  roomSize?: string;
-  roomBaseCount?: string;
-  roomMaxCount?: string;
-  pricePerNight?: number;
-};
-
-export type Booking = {
-  contentId: string;
-  roomId?: number;
-  checkIn: string;
-  checkOut: string;
-  guests: number;
-  guestName: string;
-  phone: string;
-};
-
-export type BookingResponse = {
-  reservationCode?: string;
-  id?: number;
-  status?: string;
-  message?: string;
-};

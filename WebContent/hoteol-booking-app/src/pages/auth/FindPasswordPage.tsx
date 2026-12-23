@@ -101,7 +101,7 @@ export function FindPasswordPage() {
         setLoading(true);
 
         try {
-            await axios.post('/api/v1/members/password/reset', { email, newPassword });
+            await axios.post('/api/v1/members/password/reset', { email, code, newPassword });
             alert('비밀번호가 성공적으로 변경되었습니다! 로그인 페이지로 이동합니다.');
             navigate('/login');
         } catch (err: any) {

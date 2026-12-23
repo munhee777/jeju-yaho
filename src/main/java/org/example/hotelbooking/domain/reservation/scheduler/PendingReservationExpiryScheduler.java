@@ -12,7 +12,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * 결제 시간이 지난 PENDING 예약을 정리한다. 결제되지 않은 예약은 재고 선점을 풀고,

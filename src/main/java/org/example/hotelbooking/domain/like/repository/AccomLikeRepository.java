@@ -15,8 +15,6 @@ public interface AccomLikeRepository extends JpaRepository<AccomLike, Long> {
 
     Optional<AccomLike> findByMember_MemberIdAndAccommodation_ContentId(Long memberId, String contentId);
 
-    List<AccomLike> findByMember_MemberIdOrderByCreatedAtDesc(Long memberId);
-
     // 💡 날짜가 있으면 재고가 있는 찜 숙소만 필터링, 날짜가 없으면(CAST IS NULL) 전체 찜 숙소 반환
     @Query("SELECT new org.example.hotelbooking.domain.accommodation.dto.StayResponseDto(" +
             "a.contentId, a.host.memberId, a.title, a.lodgingType, a.tel, a.zipcode, a.addr, " +

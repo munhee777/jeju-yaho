@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.example.hotelbooking.domain.accommodation.entity.Accommodation;
+import org.example.hotelbooking.domain.accommodation.entity.AccommodationStatus;
 import org.example.hotelbooking.domain.member.entity.Member;
 import org.example.hotelbooking.domain.member.repository.MemberRepository;
 import org.example.hotelbooking.domain.member.service.MailService;
@@ -55,8 +56,14 @@ public class ReservationService {
         if (checkIn == null || checkOut == null || !checkOut.isAfter(checkIn)) {
             throw new IllegalArgumentException("체크아웃 날짜는 체크인 날짜 이후여야 합니다.");
         }
+        if (checkIn.isBefore(today())) {
+            throw new IllegalArgumentException("지난 날짜는 예약할 수 없습니다.");
+        }
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 객실입니다."));
+        if (room.getAccommodation().getApprovalStatus() != AccommodationStatus.APPROVED) {
+            throw new IllegalArgumentException("현재 예약할 수 없는 숙소입니다.");
+        }
         long days = ChronoUnit.DAYS.between(checkIn, checkOut);
         return Math.toIntExact(room.getPricePerNight() * days);
     }
@@ -258,7 +265,7 @@ public class ReservationService {
 
     // 상태를 바꾸기 전에 예약 행을 잠그고(SELECT ... FOR UPDATE) DB의 최신 값을 다시 읽는다.
     // 같은 예약의 확정/해제/취소가 겹치면 한 번에 하나씩 처리돼 재고가 두 번 반환되지 않는다.
-    // (open-in-view로 같은 요청에서 먼저 읽은 값이 남아 있을 수 있어 단순 조회가 아닌 refresh가 필요)
+    // (잠그기 전에 읽은 값이 영속성 컨텍스트에 남아 있어 단순 조회가 아닌 refresh가 필요)
     private void lockForUpdate(Reservation reservation) {
         entityManager.refresh(reservation, LockModeType.PESSIMISTIC_WRITE);
     }

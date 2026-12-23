@@ -4,7 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.example.hotelbooking.domain.accommodation.entity.Accommodation;
 import org.example.hotelbooking.domain.accommodation.repository.AccommodationRepository;
-import org.example.hotelbooking.domain.room.dto.AvailableRoomResponse;
+import org.example.hotelbooking.domain.reservation.repository.ReservationRepository;
 import org.example.hotelbooking.domain.room.dto.RoomManageDto;
 import org.example.hotelbooking.domain.room.entity.Room;
 import org.example.hotelbooking.domain.room.entity.RoomImage;
@@ -20,7 +20,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -35,13 +34,7 @@ public class RoomService {
     private final RoomRepository roomRepository;
     private final RoomImageRepository roomImageRepository;
     private final AccommodationRepository accommodationRepository;
-
-    public List<AvailableRoomResponse> getAvailableRooms(Long contentId, LocalDate date) {
-        return roomInventoryRepository.findAvailableRooms(contentId, date)
-                .stream()
-                .map(AvailableRoomResponse::from)
-                .collect(Collectors.toList());
-    }
+    private final ReservationRepository reservationRepository;
 
     // 시간이 지나도 항상 90일 치가 판매되도록 빠진 날짜를 채운다. 실행 시점과 서버 간 중복 방지는
     // InventoryReplenishScheduler가 맡는다. 동시에 실행돼도 유니크 인덱스가 중복을 막는다.
@@ -71,6 +64,7 @@ public class RoomService {
     @CacheEvict(value = "stayListCache", allEntries = true)
     public Long createRoom(String email, String contentId, RoomManageDto.SaveRequest request) {
         Accommodation accom = validateHostOwnership(email, contentId);
+        validateRoom(request);
 
         Room room = Room.builder()
                 .accommodation(accom)
@@ -112,6 +106,7 @@ public class RoomService {
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 객실입니다. id=" + roomId));
 
         validateHostOwnership(email, room.getAccommodation().getContentId());
+        validateRoom(request);
 
         room.updateRoom(
                 request.getRoomTitle(),
@@ -138,9 +133,12 @@ public class RoomService {
 
         validateHostOwnership(email, room.getAccommodation().getContentId());
 
-        // 🚀 for문이나 낱개 쿼리 없이 Bulk Delete 메서드 호출
-        roomImageRepository.deleteByRoom_RoomIdBulk(roomId);
+        // 재고를 먼저 지워 새 예약을 막은 뒤 예약을 확인한다. 끝나지 않은 예약이 있으면 롤백돼 재고도 돌아온다
         roomInventoryRepository.deleteByRoom_RoomIdBulk(roomId);
+        if (reservationRepository.existsUnfinished(List.of(roomId), LocalDate.now())) {
+            throw new IllegalStateException("진행 중이거나 예정된 예약이 있는 객실은 삭제할 수 없습니다.");
+        }
+        roomImageRepository.deleteByRoom_RoomIdBulk(roomId);
 
         roomRepository.delete(room);
     }
@@ -152,6 +150,16 @@ public class RoomService {
             throw new IllegalArgumentException("본인 소유의 숙소 객실만 관리할 수 있습니다.");
         }
         return accom;
+    }
+
+    // 인원은 숙소 검색 쿼리가 숫자로 바꿔 비교한다. 숫자가 아닌 값이 하나라도 저장되면 인원 검색 전체가 실패한다
+    private static void validateRoom(RoomManageDto.SaveRequest request) {
+        if (request.getRoomMaxCount() == null || !request.getRoomMaxCount().matches("[1-9][0-9]?")) {
+            throw new IllegalArgumentException("최대 인원은 1~99 사이의 숫자로 입력해 주세요.");
+        }
+        if (request.getPricePerNight() == null || request.getPricePerNight() <= 0) {
+            throw new IllegalArgumentException("1박 요금은 0원보다 커야 합니다.");
+        }
     }
 
     private void saveRoomImages(Room room, List<String> imageUrls) {

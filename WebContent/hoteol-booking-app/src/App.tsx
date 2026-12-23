@@ -67,6 +67,7 @@ function App() {
                 {/* 예약/결제 */}
                 <Route path="/reservation" element={<ReservationPage />} />
                 <Route path="/payment/success" element={<PaymentSuccessPage />} />
+                <Route path="/payment/fail" element={<PaymentSuccessPage />} />
                 <Route path="/my-reservations" element={<MyReservationsPage />} />
 
                 {/* 호스트 파트너 센터 */}

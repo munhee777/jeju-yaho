@@ -28,30 +28,6 @@ public class StayResponseDto {
     private BigDecimal basePrice;   // 객실 최저가
     private Long remainingRooms;    // 💡 [신규 추가] 잔여 객실 수
 
-    // 기존 생성자 유지 (호환용)
-    public StayResponseDto(String contentId, Long memberId, String title, String lodgingType,
-                           String tel, String zipcode, String addr, String checkinTime,
-                           String checkoutTime, String roomCount, String roomType,
-                           String parking, String subFacility, String overview,
-                           String firstImage, String firstImage2, String mapX, String mapY,
-                           BigDecimal basePrice) {
-        this(contentId, memberId, title, lodgingType, tel, zipcode, addr, checkinTime,
-                checkoutTime, roomCount, roomType, parking, subFacility, overview,
-                firstImage, firstImage2, mapX, mapY, basePrice, 0L);
-    }
-
-    public StayResponseDto(String contentId, Long memberId, String title, String lodgingType,
-                           String tel, String zipcode, String addr, String checkinTime,
-                           String checkoutTime, String roomCount, String roomType,
-                           String parking, String subFacility, String overview,
-                           String firstImage, String firstImage2, String mapX, String mapY,
-                           Integer basePrice) {
-        this(contentId, memberId, title, lodgingType, tel, zipcode, addr, checkinTime,
-                checkoutTime, roomCount, roomType, parking, subFacility, overview,
-                firstImage, firstImage2, mapX, mapY,
-                basePrice != null ? BigDecimal.valueOf(basePrice) : BigDecimal.ZERO, 0L);
-    }
-
     // 💡 [신규 추가] 잔여 객실 수(remainingRooms) 포함 생성자
     public StayResponseDto(String contentId, Long memberId, String title, String lodgingType,
                            String tel, String zipcode, String addr, String checkinTime,

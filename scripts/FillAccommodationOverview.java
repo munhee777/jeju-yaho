@@ -33,7 +33,7 @@ public class FillAccommodationOverview {
         try (var db = DriverManager.getConnection(config.getProperty("spring.datasource.url"),
                 config.getProperty("spring.datasource.username"), config.getProperty("spring.datasource.password"))) {
             var ids = new ArrayList<String>();
-            // TourAPI에서 온 숙소는 contentId가 숫자다. 호스트가 직접 등록한 숙소는 제외
+            // TourAPI에서 온 숙소는 contentId가 숫자다. 호스트가 직접 등록한 숙소도 번호가 숫자라 함께 조회된다
             try (var rows = db.createStatement().executeQuery(
                     "SELECT CONTENT_ID FROM ACCOMMODATION WHERE (OVERVIEW IS NULL OR DBMS_LOB.GETLENGTH(OVERVIEW) = 0) "
                             + "AND REGEXP_LIKE(CONTENT_ID, '^[0-9]+$') ORDER BY CONTENT_ID")) {

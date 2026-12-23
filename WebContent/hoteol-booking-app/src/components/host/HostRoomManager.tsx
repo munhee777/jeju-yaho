@@ -213,7 +213,7 @@ export function HostRoomManager({ contentId, fallbackImage }: HostRoomManagerPro
                         <input
                             type="number"
                             required
-                            min={0}
+                            min={1}
                             value={pricePerNight}
                             onChange={(e) => setPricePerNight(Number(e.target.value))}
                             className="host-input"

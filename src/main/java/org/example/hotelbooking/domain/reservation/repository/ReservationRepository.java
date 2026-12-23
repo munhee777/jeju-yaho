@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -31,9 +32,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
             "ORDER BY r.createdAt DESC")
     List<Reservation> findReservationsByHostId(@Param("hostId") Long hostId);
 
-    // 💡 사이트 전체 누적 결제액 (취소된 예약 제외)
-    @Query("SELECT COALESCE(SUM(r.totalPrice), 0L) FROM Reservation r WHERE r.status = 'COMPLETED'")
-    Long getTotalSiteRevenue();
+    // 객실·숙소를 지우면 예약도 함께 지워지므로(ON DELETE CASCADE) 먼저 확인한다: 결제 중, 환불할 건, 체크아웃 전
+    @Query("SELECT COUNT(r) > 0 FROM Reservation r WHERE r.room.roomId IN :roomIds " +
+            "AND (r.status IN ('PENDING', 'REFUND_REQUIRED') OR (r.status = 'COMPLETED' AND r.checkOutDate > :today))")
+    boolean existsUnfinished(@Param("roomIds") List<Long> roomIds, @Param("today") LocalDate today);
 
     // 💡 결제 승인 시 서버가 발급한 주문번호로 예약 조회
     Optional<Reservation> findByOrderId(String orderId);

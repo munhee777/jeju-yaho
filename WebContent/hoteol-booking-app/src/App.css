@@ -17,7 +17,7 @@
 }
 
 /* 기존 CSS에 있던 crop- 관련 강제 위치 이동 클래스가 있다면 주석 처리하거나 제거 */
-.crop-0, .crop-1, .crop-2 {
+.crop-0 {
     background-position: center center !important;
     background-size: cover !important;
 }

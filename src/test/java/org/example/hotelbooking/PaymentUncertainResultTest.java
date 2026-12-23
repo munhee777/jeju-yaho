@@ -67,7 +67,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
  */
 class PaymentUncertainResultTest extends IntegrationTestSupport {
 
-    private static final LocalDate CHECK_IN = LocalDate.of(2027, 5, 1);
+    private static final LocalDate CHECK_IN = LocalDate.now().plusYears(1);
     private static final String PAYMENT_KEY = "test-payment-key";
     private static final String CONFIRM_URL = "https://api.tosspayments.com/v1/payments/confirm";
     private static final String LOOKUP_URL = "https://api.tosspayments.com/v1/payments/" + PAYMENT_KEY;

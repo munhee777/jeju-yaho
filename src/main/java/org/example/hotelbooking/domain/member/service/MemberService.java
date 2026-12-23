@@ -17,6 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,7 @@ public class MemberService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
+    private static final int RESET_ATTEMPT_LIMIT = 5;
 
     public void sendPasswordResetCode(String email) {
         // 💡 [신규 추가] 1. 이메일 발송 1분 쿨타임(속도 제한) 검증
@@ -52,9 +54,10 @@ public class MemberService {
         }
 
         // 4. 인증 코드 생성 및 Redis 저장 (기존 3분)
-        String code = String.valueOf((int) (Math.random() * 899999) + 100000);
+        String code = String.valueOf(new SecureRandom().nextInt(100_000, 1_000_000));
         String redisKey = "PWD_RESET:" + email;
         redisTemplate.opsForValue().set(redisKey, code, 3, java.util.concurrent.TimeUnit.MINUTES);
+        redisTemplate.delete("PWD_RESET_FAIL:" + email);
 
         // 💡 [신규 추가] 5. 성공적으로 처리되었으므로 1분(60초) 동안 재요청을 막는 Lock 설정
         redisTemplate.opsForValue().set(limitKey, "LOCKED", 1, java.util.concurrent.TimeUnit.MINUTES);
@@ -65,29 +68,37 @@ public class MemberService {
     // 💡 2번 API: 인증 코드만 검증하고 합격 티켓 부여
     public void verifyResetCode(String email, String inputCode) {
         String redisKey = "PWD_RESET:" + email;
-        String savedCode = redisTemplate.opsForValue().get(redisKey);
-
-        if (savedCode == null || !savedCode.equals(inputCode)) {
-            throw new IllegalArgumentException("인증 코드가 일치하지 않거나 만료되었습니다.");
-        }
+        checkResetCode(email, redisKey, inputCode);
 
         // 인증 성공 시, 기존 인증 코드는 삭제
         redisTemplate.delete(redisKey);
 
-        // "이메일 인증 완료" 상태를 Redis에 10분간 저장 (합격 티켓)
-        redisTemplate.opsForValue().set("PWD_RESET_VERIFIED:" + email, "TRUE", 10, java.util.concurrent.TimeUnit.MINUTES);
+        // "이메일 인증 완료" 상태를 Redis에 10분간 저장 (합격 티켓). 코드를 담아, 변경할 때 인증한 본인인지 다시 확인한다
+        redisTemplate.opsForValue().set("PWD_RESET_VERIFIED:" + email, inputCode, 10, java.util.concurrent.TimeUnit.MINUTES);
+    }
+
+    // 6자리 코드는 횟수 제한이 없으면 대입으로 맞힐 수 있다. 확인하기 전에 세야 동시에 온 요청도 제한된다
+    private void checkResetCode(String email, String codeKey, String inputCode) {
+        String failKey = "PWD_RESET_FAIL:" + email;
+        long attempt = redisTemplate.opsForValue().increment(failKey);
+        redisTemplate.expire(failKey, 10, TimeUnit.MINUTES);
+        String savedCode = redisTemplate.opsForValue().get(codeKey);
+        if (attempt > RESET_ATTEMPT_LIMIT || savedCode == null || !savedCode.equals(inputCode)) {
+            throw new IllegalArgumentException("인증 코드가 일치하지 않거나 만료되었습니다. 5회 이상 틀렸다면 코드를 다시 받아 주세요.");
+        }
+        redisTemplate.delete(failKey);
     }
 
     // 💡 3번 API: 합격 티켓 확인 후 실제 비밀번호 변경
     @org.springframework.transaction.annotation.Transactional
-    public void resetPassword(String email, String newPassword) {
+    public void resetPassword(String email, String code, String newPassword) {
         String verifiedKey = "PWD_RESET_VERIFIED:" + email;
-        String isVerified = redisTemplate.opsForValue().get(verifiedKey);
-
-        // 1. 합격 티켓이 없으면 에러 (인증 안 하고 바로 변경 시도한 경우)
-        if (isVerified == null) {
-            throw new IllegalArgumentException("이메일 인증이 완료되지 않았거나 만료되었습니다. 다시 인증해 주세요.");
+        if (newPassword == null || newPassword.isBlank()) {
+            throw new IllegalArgumentException("새 비밀번호를 입력해 주세요.");
         }
+
+        // 1. 합격 티켓이 없거나 인증한 코드와 다르면 에러
+        checkResetCode(email, verifiedKey, code);
 
         // 2. 회원 조회 및 비밀번호 변경
         org.example.hotelbooking.domain.member.entity.Member member = memberRepository.findByEmail(email)
@@ -101,7 +112,7 @@ public class MemberService {
         // 4. 기존 로그인은 더 이상 재발급받지 못하게 한다
         redisTemplate.delete("RT:" + email);
         // 5. 계정 전체 로그인 제한도 풀어, 공격받던 본인이 새 비밀번호로 바로 들어올 수 있게 한다
-        redisTemplate.delete("LOGIN_FAIL_ACCOUNT:" + email);
+        redisTemplate.delete(AuthService.ACCOUNT_FAIL_KEY + email);
     }
 
     // 💡 1. 내 정보 조회

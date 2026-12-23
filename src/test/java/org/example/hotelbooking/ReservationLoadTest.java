@@ -39,7 +39,7 @@ class ReservationLoadTest extends IntegrationTestSupport {
 
     private static final int REQUESTS = 1000;
     private static final int STOCK = 10;
-    private static final LocalDate CHECK_IN = LocalDate.of(2027, 3, 1);
+    private static final LocalDate CHECK_IN = LocalDate.now().plusYears(1);
     private static final LocalDate CHECK_OUT = CHECK_IN.plusDays(2);
 
     @Autowired ReservationLockFacade lockFacade;

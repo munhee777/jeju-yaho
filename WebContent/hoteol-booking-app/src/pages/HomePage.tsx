@@ -18,6 +18,7 @@ import type { Stay } from "../types/stay";
 import { fetchMyWishlist, toggleAccommodationLike } from "../api/stays";
 import { fetchTours, type TourSummary } from "../api/tours";
 import { getAccessToken, logout } from '../api/session.ts';
+import { koreaDate } from '../data/dates';
 
 const heroTitles = [
     "제주에 머무는 시간,\n여행이 되다",
@@ -41,12 +42,8 @@ export function HomePage() {
         search,
     } = useStays();
 
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-    const tomorrowStr = useMemo(() => {
-        const d = new Date();
-        d.setDate(d.getDate() + 1);
-        return d.toISOString().split('T')[0];
-    }, []);
+    const todayStr = useMemo(() => koreaDate(), []);
+    const tomorrowStr = useMemo(() => koreaDate(1), []);
 
     const [checkIn, setCheckIn] = useState(todayStr);
     const [checkOut, setCheckOut] = useState(tomorrowStr);
@@ -158,7 +155,7 @@ export function HomePage() {
     }, [region, type, query]);
 
     const { slide, previous, next } = useHeroSlider();
-    const reservation = useReservation(apiOnline);
+    const reservation = useReservation();
     const { open } = reservation;
 
     return (
@@ -305,7 +302,7 @@ export function HomePage() {
                                 </p>
                             </div>
                             <span className="sample-note">
-                                {!apiOnline && "화면 예시 숙소 · 실제 예약 준비 중"}
+                                {!loading && !apiOnline && "숙소 정보를 불러오지 못했습니다."}
                             </span>
                         </div>
 

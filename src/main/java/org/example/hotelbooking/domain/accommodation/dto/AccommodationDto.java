@@ -10,7 +10,6 @@ public class AccommodationDto {
     @Getter
     @NoArgsConstructor
     public static class RegisterRequest {
-        private String contentId;
         private String title;
         private String lodgingType;
         private String tel;

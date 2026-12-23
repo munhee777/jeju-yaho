@@ -10,7 +10,8 @@ src/pages/
 │   ├── SignupPage.tsx
 │   ├── FindPasswordPage.tsx
 │   ├── ProfileEditPage.tsx
-│   └── KakaoCallback.tsx            # ⚠️ (components에서 이쪽으로 이동!)
+│   ├── NicknameSetupPage.tsx
+│   └── KakaoCallback.tsx
 │
 ├── stay/                            # 🏨 숙소 탐색/상세/위시리스트
 │   ├── StayDetailPage.tsx
@@ -31,4 +32,5 @@ src/pages/
 │   └── HostReviewsPage.tsx
 │
 └── admin/                           # 🛡️ 총괄 관리자 센터
-    └── AdminAccommodationsPage.tsx
+    ├── AdminAccommodationsPage.tsx
+    └── AdminPartnersPage.tsx

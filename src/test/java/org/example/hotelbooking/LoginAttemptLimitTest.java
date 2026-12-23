@@ -113,9 +113,9 @@ class LoginAttemptLimitTest extends IntegrationTestSupport {
     void passwordResetClearsAccountLimit() throws Exception {
         for (int i = 1; i <= 25; i++) login("10.3.0." + i, "wrong");
         String newPassword = UUID.randomUUID().toString();
-        redis.opsForValue().set("PWD_RESET_VERIFIED:" + email, "true");
+        redis.opsForValue().set("PWD_RESET_VERIFIED:" + email, "123456");
 
-        memberService.resetPassword(email, newPassword);
+        memberService.resetPassword(email, "123456", newPassword);
 
         assertThat(login("10.3.9.9", newPassword)).contains("\"token\"");
     }

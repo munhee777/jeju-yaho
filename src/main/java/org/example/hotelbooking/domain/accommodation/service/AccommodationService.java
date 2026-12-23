@@ -2,7 +2,6 @@ package org.example.hotelbooking.domain.accommodation.service;
 
 import lombok.RequiredArgsConstructor;
 import org.example.hotelbooking.domain.accommodation.dto.AccommodationDto;
-import org.example.hotelbooking.domain.accommodation.dto.AccommodationResponse;
 import org.example.hotelbooking.domain.accommodation.entity.Accommodation;
 import org.example.hotelbooking.domain.accommodation.entity.AccommodationStatus;
 import org.example.hotelbooking.domain.accommodation.repository.AccommodationRepository;
@@ -38,25 +37,14 @@ public class AccommodationService {
     private final AccomLikeRepository accomLikeRepository;
     private final ReviewRepository reviewRepository;
 
-    // 지도 기반 숙소 조회
-    public List<AccommodationResponse> getAccommodationsInMap(String minX, String maxX, String minY, String maxY) {
-        return accommodationRepository.findAccommodationsInMap(minX, maxX, minY, maxY)
-                .stream()
-                .map(AccommodationResponse::from)
-                .collect(Collectors.toList());
-    }
-
     // 💡 1. 숙소 신규 등록 (이미지 및 좌표 컬럼까지 모두 저장)
     @Transactional
     public String register(String email, AccommodationDto.RegisterRequest request) {
         Member host = memberRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException("사용자 정보를 찾을 수 없습니다."));
 
-        String contentId = request.getContentId();
-        if (contentId == null || contentId.isBlank()) {
-            Long seqNumber = accommodationRepository.getNextHostAccomSeq();
-            contentId = String.valueOf(seqNumber);
-        }
+        // 번호는 서버가 정한다. 요청 값을 쓰면 save()가 그 번호의 남의 숙소를 덮어쓴다
+        String contentId = String.valueOf(accommodationRepository.getNextHostAccomSeq());
 
         Accommodation accommodation = Accommodation.builder()
                 .contentId(contentId)
@@ -123,7 +111,6 @@ public class AccommodationService {
         );
     }
 
-    // 💡 4. [신규 추가] 호스트 내 숙소 삭제 (진행 예정인 예약이 없을 때만 허용)
     // 💡 4. [벌크 연산 튜닝 적용 완료 🚀] 호스트 내 숙소 삭제 (진행 예정인 예약이 없을 때만 허용)
     @Transactional
     @CacheEvict(value = "stayListCache", allEntries = true)
@@ -136,20 +123,19 @@ public class AccommodationService {
         }
 
         Long hostMemberId = accommodation.getHost().getMemberId();
-        LocalDate today = LocalDate.now();
+        List<Room> rooms = roomRepository.findByAccommodation_ContentId(contentId);
 
-        // 1. 해당 숙소에 속한 모든 예약 조회 후 투숙 예정 검증
+        // 재고를 먼저 지워 새 예약을 막은 뒤 예약을 확인한다. 끝나지 않은 예약이 있으면 롤백돼 재고도 돌아온다
+        roomInventoryRepository.deleteAllInventoriesByAccommodationIdBulk(contentId);
+        if (reservationRepository.existsUnfinished(rooms.stream().map(Room::getRoomId).toList(), LocalDate.now())) {
+            throw new IllegalStateException("해당 숙소에 진행 중이거나 예정된 예약이 존재하여 삭제할 수 없습니다.");
+        }
+
+        // 1. 해당 숙소의 지난 예약 조회
         List<Reservation> targetReservations = reservationRepository.findReservationsByHostId(hostMemberId)
                 .stream()
                 .filter(r -> contentId.equals(r.getRoom().getAccommodation().getContentId()))
                 .toList();
-
-        boolean hasActiveReservation = targetReservations.stream()
-                .anyMatch(r -> !"CANCELED".equals(r.getStatus()) && r.getCheckOutDate().isAfter(today));
-
-        if (hasActiveReservation) {
-            throw new IllegalStateException("해당 숙소에 진행 중이거나 예정된 예약이 존재하여 삭제할 수 없습니다.");
-        }
 
         // --- 🚀 [성능 최적화: JPQL Bulk 연산을 통한 즉각 삭제 처리] ---
 
@@ -162,12 +148,10 @@ public class AccommodationService {
             reservationRepository.deleteAllInBatch(targetReservations);
         }
 
-        // 4. 🔥 수천 건의 객실 재고(90일 치)와 사진을 단 2개의 쿼리로 한 방에 삭제! (for문 제거)
-        roomInventoryRepository.deleteAllInventoriesByAccommodationIdBulk(contentId);
+        // 4. 객실 사진 일괄 삭제
         roomImageRepository.deleteAllImagesByAccommodationIdBulk(contentId);
 
         // 5. 숙소에 딸린 객실 껍데기(Room) 일괄 삭제 (벌크 연산)
-        List<Room> rooms = roomRepository.findByAccommodation_ContentId(contentId);
         if (!rooms.isEmpty()) {
             roomRepository.deleteAllInBatch(rooms);
         }

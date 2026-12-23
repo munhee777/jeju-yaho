@@ -512,14 +512,6 @@ a {
     display: block
 }
 
-.crop-1 {
-    background-position: center !important
-}
-
-.crop-2 {
-    background-position: right !important
-}
-
 .photo-tag {
     position: absolute;
     top: 14px;
@@ -728,37 +720,6 @@ footer {
     display: block;
     color: #7b9091;
     margin-top: 5px
-}
-
-.form-grid {
-    display: grid;
-    grid-template-columns:1fr 1fr;
-    gap: 13px
-}
-
-.form-grid label {
-    font-size: 13px;
-    font-weight: 700;
-    color: #4d6970;
-    display: flex;
-    flex-direction: column;
-    gap: 8px
-}
-
-.form-grid label svg {
-    display: none
-}
-
-.form-grid .wide {
-    grid-column: span 2
-}
-
-.form-grid input {
-    border: 1px solid #dce5e4;
-    border-radius: 8px;
-    padding: 12px;
-    color: #143c47;
-    min-width: 0
 }
 
 .reserve-button {

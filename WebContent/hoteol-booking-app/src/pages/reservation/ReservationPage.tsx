@@ -8,6 +8,7 @@ import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { decodeJwtPayload } from '../../api/jwt.ts';
 import { getAccessToken } from '../../api/session.ts';
+import { koreaDate } from '../../data/dates.ts';
 
 interface ReservationState {
     roomId: number;
@@ -25,12 +26,8 @@ export function ReservationPage() {
     const navigate = useNavigate();
     const roomState = location.state as ReservationState;
 
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-    const tomorrowStr = useMemo(() => {
-        const d = new Date();
-        d.setDate(d.getDate() + 1);
-        return d.toISOString().split('T')[0];
-    }, []);
+    const todayStr = useMemo(() => koreaDate(), []);
+    const tomorrowStr = useMemo(() => koreaDate(1), []);
 
     const [checkInDate, setCheckInDate] = useState(roomState?.checkIn || todayStr);
     const [checkOutDate, setCheckOutDate] = useState(roomState?.checkOut || tomorrowStr);

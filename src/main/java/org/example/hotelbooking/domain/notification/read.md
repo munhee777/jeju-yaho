@@ -46,7 +46,7 @@
 
 
 
-* **프론트엔드 종 모양 UI 및 인터랙션 (`HomePage.tsx`)**:
+* **프론트엔드 종 모양 UI 및 인터랙션 (`NotificationBell.tsx`)**:
 * `ROLE_HOST`, `ROLE_ADMIN` 권한 로그인 시에만 헤더 프로필 우측에 종 모양 아이콘 표시
 
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Minus } from 'lucide-react';
 import type { TourSummary } from '../../api/tours.ts';
+import { escapeHtml } from '../../data/stays.ts';
 
 declare const window: typeof globalThis & {
     kakao: any;
@@ -176,10 +177,10 @@ export function KakaoTourMap({
                         ">✕</button>
                     </div>
                     <strong style="display: block; font-size: 14px; color: #0f172a; margin-bottom: 4px; line-height: 1.3;">
-                        ${tour.title}
+                        ${escapeHtml(tour.title)}
                     </strong>
                     <div style="font-size: 11px; color: #64748b; line-height: 1.4; margin-bottom: 8px; word-break: keep-all;">
-                        ${fullAddr || '등록된 주소 정보 없음'}
+                        ${escapeHtml(fullAddr || '등록된 주소 정보 없음')}
                     </div>
                     <div style="display: flex; gap: 6px;">
                         <button id="btn-copy-tour-addr-${uid}" style="
@@ -273,7 +274,7 @@ export function KakaoTourMap({
 
                 const fullAddr = `${tour.addr1 || ''} ${tour.addr2 || ''}`.trim();
                 const thumbHtml = tour.firstImage
-                    ? `<div style="width: 100%; height: 100px; border-radius: 8px; background-image: url('${tour.firstImage}'); background-size: cover; background-position: center; margin-bottom: 8px; border: 1px solid #e2e8f0;"></div>`
+                    ? `<div style="width: 100%; height: 100px; border-radius: 8px; background-image: url('${escapeHtml(tour.firstImage)}'); background-size: cover; background-position: center; margin-bottom: 8px; border: 1px solid #e2e8f0;"></div>`
                     : '';
 
                 const content = document.createElement('div');
@@ -299,10 +300,10 @@ export function KakaoTourMap({
                         제주 관광명소
                     </div>
                     <strong style="display: block; font-size: 14px; color: #0f172a; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${tour.title}
+                        ${escapeHtml(tour.title)}
                     </strong>
                     <div style="font-size: 11px; color: #64748b; line-height: 1.3; margin-bottom: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${fullAddr || '제주특별자치도'}
+                        ${escapeHtml(fullAddr || '제주특별자치도')}
                     </div>
                     <div style="display: flex; gap: 6px;">
                         <button id="btn-tour-detail-${tour.contentId}" style="

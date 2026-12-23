@@ -4,8 +4,8 @@ import axios from 'axios';
 import { FileCheck, Search } from 'lucide-react';
 import { Footer } from '../../components/common/Footer.tsx';
 import { PageHeader} from "../../components/common/PageHeader.tsx";
-import { PendingAccommodationCard} from "../../components/admim/PendingAccommodationCard.tsx";
-import { AdminRejectModal} from "../../components/admim/AdminRejectModal.tsx";
+import { PendingAccommodationCard} from "../../components/admin/PendingAccommodationCard.tsx";
+import { AdminRejectModal} from "../../components/admin/AdminRejectModal.tsx";
 import { getAccessToken } from '../../api/session.ts';
 
 export interface PendingAccommodationItem {

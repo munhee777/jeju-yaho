@@ -15,6 +15,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +48,16 @@ public class KakaoAuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final StringRedisTemplate redisTemplate;
+
+    private static final RestTemplate KAKAO = new RestTemplate(requestFactory());
+
+    // DB 커넥션을 쥔 채 호출하므로, 카카오가 응답하지 않을 때 커넥션이 묶여 있지 않게 한다
+    private static SimpleClientHttpRequestFactory requestFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return factory;
+    }
 
     private static final String DEFAULT_NICKNAME = "카카오 사용자";
     private static final int NAME_MAX_BYTES = 50; // MEMBER.NAME VARCHAR2(50 BYTE)
@@ -113,7 +125,6 @@ public class KakaoAuthService {
     // --- 카카오 API 통신 메서드 ---
 
     private String getAccessToken(String code) {
-        RestTemplate rt = new RestTemplate();
         HttpHeaders headers = new HttpHeaders();
         headers.add("Content-type", "application/x-www-form-urlencoded;charset=utf-8");
 
@@ -127,7 +138,7 @@ public class KakaoAuthService {
         params.add("code", code);
 
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(params, headers);
-        ResponseEntity<String> response = rt.postForEntity("https://kauth.kakao.com/oauth/token", request, String.class);
+        ResponseEntity<String> response = KAKAO.postForEntity("https://kauth.kakao.com/oauth/token", request, String.class);
 
         try {
             ObjectMapper mapper = new ObjectMapper();
@@ -139,13 +150,12 @@ public class KakaoAuthService {
     }
 
     private JsonNode getUserInfo(String accessToken) {
-        RestTemplate rt = new RestTemplate();
         HttpHeaders headers = new HttpHeaders();
         headers.add("Authorization", "Bearer " + accessToken);
         headers.add("Content-type", "application/x-www-form-urlencoded;charset=utf-8");
 
         HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(headers);
-        ResponseEntity<String> response = rt.exchange("https://kapi.kakao.com/v2/user/me", HttpMethod.GET, request, String.class);
+        ResponseEntity<String> response = KAKAO.exchange("https://kapi.kakao.com/v2/user/me", HttpMethod.GET, request, String.class);
 
         try {
             ObjectMapper mapper = new ObjectMapper();

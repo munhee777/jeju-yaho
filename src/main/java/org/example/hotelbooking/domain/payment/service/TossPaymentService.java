@@ -60,7 +60,7 @@ public class TossPaymentService {
             log.error("❌ 토스 결제 승인 거절됨: {}", e.getResponseBodyAsString());
             // 4xx = 결제가 일어나지 않았음이 확실한 거절 / 5xx = 승인 여부 불확실
             if (e.getStatusCode().is4xxClientError()) {
-                throw new PaymentRejectedException("결제 승인 거절: " + e.getResponseBodyAsString());
+                throw new PaymentRejectedException(rejectionMessage(e));
             }
             throw new RuntimeException("토스 서버 오류: " + e.getResponseBodyAsString());
 
@@ -68,6 +68,18 @@ public class TossPaymentService {
             log.error("❌ 토스 결제 승인 실패 (통신 오류): {}", e.getMessage());
             throw new RuntimeException("결제 승인 중 통신 오류가 발생했습니다.");
         }
+    }
+
+    // 사용자에게는 토스 응답 원문이 아니라 안내 문구만 보여준다
+    private static String rejectionMessage(HttpStatusCodeException e) {
+        try {
+            if (e.getResponseBodyAs(Map.class).get("message") instanceof String message) {
+                return "결제가 거절되었습니다. " + message;
+            }
+        } catch (RuntimeException ignored) {
+            // JSON이 아닌 응답
+        }
+        return "결제가 거절되었습니다.";
     }
 
     // 2. 전액 환불

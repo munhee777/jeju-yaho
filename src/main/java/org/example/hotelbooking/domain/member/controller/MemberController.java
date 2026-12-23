@@ -45,7 +45,7 @@ public class MemberController {
         String email = request.get("email");
         String newPassword = request.get("newPassword");
 
-        memberService.resetPassword(email, newPassword);
+        memberService.resetPassword(email, request.get("code"), newPassword);
 
         return ResponseEntity.ok("비밀번호가 성공적으로 변경되었습니다.");
     }

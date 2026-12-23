@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.util.List;
 
-public interface AccommodationRepository extends JpaRepository<Accommodation, String>, AccommodationRepositoryCustom {
+public interface AccommodationRepository extends JpaRepository<Accommodation, String> {
 
     @Query("SELECT new org.example.hotelbooking.domain.accommodation.dto.StayResponseDto(" +
             "a.contentId, a.host.memberId, a.title, a.lodgingType, a.tel, a.zipcode, a.addr, " +
@@ -34,6 +34,7 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, St
             "  AND (:stayDays = 0L OR EXISTS (" +
             "           SELECT 1 FROM Room r " +
             "           WHERE r.accommodation = a " +
+            "             AND (:guests IS NULL OR :guests <= 0 OR CAST(COALESCE(r.roomMaxCount, '0') AS integer) >= :guests) " +
             "             AND (SELECT COUNT(ri) FROM RoomInventory ri " +
             "                  WHERE ri.room = r " +
             "                    AND ri.inventoryDate >= :checkIn " +
@@ -65,7 +66,4 @@ public interface AccommodationRepository extends JpaRepository<Accommodation, St
 
     // 총괄 관리자용: 승인 대기(PENDING) 상태 숙소 목록 조회 (심사 알림용)
     List<Accommodation> findByApprovalStatusOrderByCreatedAtDesc(AccommodationStatus approvalStatus);
-
-    // pending 상태인 숙소 목록 가져오는 메서드
-    List<Accommodation> findByApprovalStatus(AccommodationStatus approvalStatus);
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Minus } from 'lucide-react';
 import type { Stay } from '../../types/stay.ts';
-import { money, getLodgingTypeName } from '../../data/stays.ts';
+import { escapeHtml, money, getLodgingTypeName } from '../../data/stays.ts';
 
 declare const window: typeof globalThis & {
     kakao: any;
@@ -139,7 +139,7 @@ export function KakaoStayMap({
                 detailCard.innerHTML = `
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2px;">
                         <span style="font-size: 11px; color: #0f766e; font-weight: 700;">
-                            ${getLodgingTypeName(stay.lodgingType)}
+                            ${escapeHtml(getLodgingTypeName(stay.lodgingType))}
                         </span>
                         <button id="btn-close-detail-overlay-${uid}" style="
                             background: none;
@@ -152,10 +152,10 @@ export function KakaoStayMap({
                         ">✕</button>
                     </div>
                     <strong style="display: block; font-size: 14px; color: #0f172a; margin-bottom: 4px; line-height: 1.3;">
-                        ${stay.title}
+                        ${escapeHtml(stay.title)}
                     </strong>
                     <div style="font-size: 11px; color: #64748b; line-height: 1.4; margin-bottom: 8px; word-break: keep-all;">
-                        ${stay.addr || '등록된 주소 정보 없음'}
+                        ${escapeHtml(stay.addr || '등록된 주소 정보 없음')}
                     </div>
                     <div style="display: flex; gap: 6px;">
                         <button id="btn-copy-stay-addr-${uid}" style="
@@ -281,13 +281,13 @@ export function KakaoStayMap({
 
                 content.innerHTML = `
                     <div style="font-size: 11px; color: #0f766e; font-weight: 700; margin-bottom: 2px;">
-                        ${getLodgingTypeName(stay.lodgingType)}
+                        ${escapeHtml(getLodgingTypeName(stay.lodgingType))}
                     </div>
                     <strong style="display: block; font-size: 14px; color: #0f172a; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${stay.title}
+                        ${escapeHtml(stay.title)}
                     </strong>
                     <div style="font-size: 11px; color: #64748b; line-height: 1.3; margin-bottom: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${stay.addr || ''}
+                        ${escapeHtml(stay.addr || '')}
                     </div>
                     <div style="font-size: 13px; font-weight: 700; color: #123f4d; margin-bottom: 10px;">
                         ${money(stay.basePrice)} <span style="font-size: 11px; font-weight: 400; color: #94a3b8;">/ 1박</span>

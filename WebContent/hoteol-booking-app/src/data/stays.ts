@@ -95,3 +95,7 @@ export const fetchStays = async (
  const response = await axios.get<Stay[]>('/api/v1/stays', { params });
  return response.data;
 };
+
+/** 지도 오버레이처럼 innerHTML로 넣는 값은 숙소 관리자가 입력한 태그가 실행되지 않게 바꾼다. */
+export const escapeHtml = (value: string) =>
+    value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);

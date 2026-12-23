@@ -14,6 +14,7 @@ import { PageHeader} from "../../components/common/PageHeader.tsx";
 import { HostReservationCard} from "../../components/host/HostReservationCard.tsx";
 import { describeRefund, type RefundQuote } from '../../api/refund.ts';
 import { getAccessToken } from '../../api/session.ts';
+import { koreaDate } from '../../data/dates.ts';
 
 export interface HostReservationItem {
     reservationId: number;
@@ -48,7 +49,7 @@ export function HostReservationsPage() {
     const [searchKeyword, setSearchKeyword] = useState<string>('');
     const [cancelingId, setCancelingId] = useState<number | null>(null);
 
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+    const todayStr = useMemo(() => koreaDate(), []);
 
     const loadHostReservations = () => {
         const token = getAccessToken();

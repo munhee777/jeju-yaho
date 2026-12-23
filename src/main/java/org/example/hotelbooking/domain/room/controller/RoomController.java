@@ -1,16 +1,13 @@
 package org.example.hotelbooking.domain.room.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.example.hotelbooking.domain.room.dto.AvailableRoomResponse;
 import org.example.hotelbooking.domain.room.dto.RoomManageDto;
 import org.example.hotelbooking.domain.room.service.RoomService;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -19,15 +16,6 @@ import java.util.List;
 public class RoomController {
 
     private final RoomService roomService;
-
-    @GetMapping("/{contentId}/rooms/available")
-    public ResponseEntity<List<AvailableRoomResponse>> getAvailableRooms(
-            @PathVariable Long contentId,
-            @RequestParam @DateTimeFormat(pattern = "yyyy-MM-dd") LocalDate date) {
-
-        List<AvailableRoomResponse> response = roomService.getAvailableRooms(contentId, date);
-        return ResponseEntity.ok(response);
-    }
 
     // 💡 1. 특정 숙소의 객실 목록 조회
     @GetMapping("/{contentId}/rooms")

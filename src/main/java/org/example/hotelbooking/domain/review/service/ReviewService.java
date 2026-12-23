@@ -12,6 +12,7 @@ import org.example.hotelbooking.domain.review.repository.ReviewRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -49,6 +50,14 @@ public class ReviewService {
             throw new IllegalArgumentException("결제가 완료된 예약에만 리뷰를 작성할 수 있습니다.");
         }
 
+        if (reservation.getCheckOutDate().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("이용을 마친 뒤에 리뷰를 작성할 수 있습니다.");
+        }
+        int rating = request.getRating() != null ? request.getRating() : 5;
+        if (rating < 1 || rating > 5 || request.getContent() == null || request.getContent().isBlank()) {
+            throw new IllegalArgumentException("별점(1~5점)과 리뷰 내용을 입력해 주세요.");
+        }
+
         if (reviewRepository.existsByReservation_ReservationId(reservation.getReservationId())) {
             throw new IllegalStateException("이미 리뷰를 작성한 예약입니다.");
         }
@@ -59,7 +68,7 @@ public class ReviewService {
                 .member(member)
                 .accommodation(accom)
                 .reservation(reservation)
-                .rating(request.getRating() != null ? request.getRating() : 5)
+                .rating(rating)
                 .content(request.getContent())
                 .build();
 

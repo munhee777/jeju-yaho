@@ -37,7 +37,7 @@ import static org.mockito.Mockito.doAnswer;
  */
 class ReservationConcurrencyTest extends IntegrationTestSupport {
 
-    private static final LocalDate CHECK_IN = LocalDate.of(2027, 3, 1);
+    private static final LocalDate CHECK_IN = LocalDate.now().plusYears(1);
     private static final LocalDate CHECK_OUT = CHECK_IN.plusDays(2); // 2박
     private static final String SLOW_THREAD = "slow-booking";
 

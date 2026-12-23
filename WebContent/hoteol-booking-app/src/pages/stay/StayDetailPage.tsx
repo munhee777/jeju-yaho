@@ -26,6 +26,7 @@ import { toggleAccommodationLike } from '../../api/stays.ts';
 import { fetchNearbyTours, type NearbyTourItem } from '../../api/tours.ts';
 import { fetchStayReviews, type ReviewItem } from '../../api/reviews.ts';
 import { authFetch, getAccessToken } from '../../api/session.ts';
+import { koreaDate } from '../../data/dates.ts';
 
 interface StayDetail {
     contentId: string;
@@ -55,12 +56,8 @@ export function StayDetailPage() {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-    const tomorrowStr = useMemo(() => {
-        const d = new Date();
-        d.setDate(d.getDate() + 1);
-        return d.toISOString().split('T')[0];
-    }, []);
+    const todayStr = useMemo(() => koreaDate(), []);
+    const tomorrowStr = useMemo(() => koreaDate(1), []);
 
     const incomingDates = (location.state as { checkIn?: string; checkOut?: string }) || {};
     const [checkIn, setCheckIn] = useState(incomingDates.checkIn || todayStr);

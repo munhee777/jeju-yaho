@@ -15,6 +15,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     // 💡 회원가입 시 이메일 중복 체크를 위한 메서드
     boolean existsByEmail(String email);
 
+    boolean existsByBusinessNo(String businessNo);
+
     // 💡 1. 파트너(호스트) 목록 및 각각의 숙소 수, 객실 수, 매출 총액 한 방에 조회!
     @Query("SELECT new org.example.hotelbooking.domain.member.dto.AdminPartnerStatDto(" +
             "m.memberId, m.name, m.email, m.businessNo, " +

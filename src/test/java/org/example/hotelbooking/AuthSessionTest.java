@@ -174,9 +174,9 @@ class AuthSessionTest extends IntegrationTestSupport {
     @Test
     @DisplayName("비밀번호를 재설정하면 기존 로그인의 리프레시 토큰이 폐기된다")
     void passwordResetRevokesRefreshToken() throws Exception {
-        redis.opsForValue().set("PWD_RESET_VERIFIED:" + email, "TRUE");
+        redis.opsForValue().set("PWD_RESET_VERIFIED:" + email, "123456");
 
-        memberService.resetPassword(email, UUID.randomUUID().toString());
+        memberService.resetPassword(email, "123456", UUID.randomUUID().toString());
 
         assertThat(refresh().statusCode()).isNotEqualTo(200);
     }

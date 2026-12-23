@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
 /** 예약 확정 메일을 예약과 같은 트랜잭션에서 저장해 두고, 실패하거나 서버가 꺼져도 다시 보내는지 확인한다. */
 class ReservationMailOutboxTest extends IntegrationTestSupport {
 
-    private static final LocalDate CHECK_IN = LocalDate.of(2027, 6, 1);
+    private static final LocalDate CHECK_IN = LocalDate.now().plusYears(1);
     private static final String PAYMENT_KEY = "outbox-test-key";
 
     @Autowired ReservationService reservationService;

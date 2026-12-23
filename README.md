@@ -54,7 +54,7 @@
 - **데이터 일치:** 검색 화면과 같은 서비스를 호출해 승인 여부와 재고 계산이 동일합니다.
 - **추천 근거:** 비어 있던 숙소 소개글을 TourAPI로 채우고, "바다" 같은 특징이 일치한 문장을 모델에 전달합니다.
 - **입력 제한:** 브라우저가 보내는 대화 이력은 역할, 개수, 길이를 서버에서 제한합니다.
-- **한계:** 도구 결과 밖의 숙소를 말하지 않는 것은 시스템 프롬프트에 의존하며, 서버가 답변을 검사하지는 않습니다.
+- **한계:** 도구 결과 밖의 숙소를 말하지 않는 것은 시스템 프롬프트에 의존합니다. 서버는 답변에 섞인 주소(링크)만 제거하고 숙소 이름은 검사하지 않습니다.
 
 ### 5. 보안과 안정성
 
@@ -97,11 +97,11 @@ LOAD_TEST=true ./gradlew test --tests '*ReservationLoadTest'
 
 | 권한 | 기능 |
 |---|---|
-| 게스트 | 이메일 가입·인증, 카카오 로그인, 숙소 검색·필터·지도, 예약·토스 결제·취소, 리뷰, 찜, 관광지 탐색, 숙소 반경 20km 관광지(Redis GEO), 날씨, AI 챗봇 |
+| 게스트 | 이메일 가입, 이메일 인증으로 비밀번호 재설정, 카카오 로그인, 숙소 검색·필터·지도, 예약·토스 결제·취소, 리뷰, 찜, 관광지 탐색, 숙소 반경 20km 관광지(Redis GEO), 날씨, AI 챗봇 |
 | 호스트 | 숙소·객실 등록과 관리, 예약 현황과 매출 확인, 리뷰 답글 |
 | 총괄 관리자 | 숙소 승인·반려, 파트너 관리 |
 
-예약 확정, 숙소 승인·반려 시에는 안내 메일을 보냅니다.
+예약이 확정되면 안내 메일을 보냅니다. 숙소 반려와 사유는 호스트 화면의 알림으로 보여줍니다.
 
 ---
 
@@ -110,7 +110,7 @@ LOAD_TEST=true ./gradlew test --tests '*ReservationLoadTest'
 | 영역 | 기술 |
 |---|---|
 | Frontend | React 19, TypeScript, Vite, React Router, Axios |
-| Backend | Java 21, Spring Boot 4.1, Spring Security(JWT), Spring Data JPA, QueryDSL |
+| Backend | Java 21, Spring Boot 4.1, Spring Security(JWT), Spring Data JPA |
 | Data | Oracle, Redis(캐시 · Redisson 분산 락 · GEO) |
 | AI | Spring AI 2.0, OpenAI `gpt-4o-mini` |
 | 외부 API | 토스페이먼츠, 카카오 로그인·지도, OpenWeather, 한국관광공사 TourAPI |
